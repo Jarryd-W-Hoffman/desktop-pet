@@ -41,6 +41,7 @@ func test_pets() -> void:
 		var pet: Pet = (load(pets[kind]) as GDScript).new()
 		check(pet != null, kind + " builds")
 		check(pet._body.get_parent() == pet, kind + " calls super() in _init, so its layers are in the scene")
+		check(pet.pet_name != "Pet" and pet.description != "a small creature.", kind + " has its own name and description")
 		root.add_child(pet)
 		for size in [0.95, 1.15, 1.5]:
 			pet.pet_scale = size
@@ -109,9 +110,11 @@ func test_conversation() -> void:
 	var t := Conversation.trim(hist, 5)
 	check(t.size() == 4 and t[0].role == "user" and t[0].content == "q8", "trim never starts on assistant")
 
-	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "hi"}]))
+	var prompt := Conversation.system_prompt("Mochi", "a jelly slime.")
+	check(prompt.begins_with("You are Mochi, a jelly slime.") and prompt.contains("speech bubble"), "system prompt names the pet")
+	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "hi"}], prompt))
 	check(body.model == "m" and body.stream == true and body.think == false, "body flags")
-	check(body.messages[0].role == "system" and body.messages[1].content == "hi", "system prompt first")
+	check(body.messages[0].role == "system" and body.messages[0].content == prompt and body.messages[1].content == "hi", "system prompt first")
 
 
 func test_passthrough() -> void:

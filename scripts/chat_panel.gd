@@ -70,7 +70,7 @@ func _init() -> void:
 	_log.resized.connect(func() -> void: _fit.call_deferred())
 
 	_input = LineEdit.new()
-	_input.placeholder_text = "Ask Perch anything…"
+	_input.placeholder_text = "Ask me anything…"
 	_input.add_theme_color_override("font_color", INK)
 	_input.add_theme_color_override("font_placeholder_color", MUTED)
 	_input.add_theme_color_override("caret_color", ACCENT)
@@ -129,8 +129,20 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(x - 11 * f, y), Vector2(x + 11 * f, y), Vector2(x + 2 * f, y + 14 * f)]), BG)
 
 
+var _pet_name := "Perch"
+var _model := ""
+
+
+## The header reads "<pet> · <model>" and the input "Ask <pet> anything…".
+func set_pet_name(name: String) -> void:
+	_pet_name = name
+	_input.placeholder_text = "Ask %s anything…" % name
+	set_model(_model)
+
+
 func set_model(name: String) -> void:
-	_model_label.text = ("Perch · " + name) if not name.is_empty() else "Perch · no model"
+	_model = name
+	_model_label.text = _pet_name + " · " + (name if not name.is_empty() else "no model")
 
 
 func focus_input() -> void:

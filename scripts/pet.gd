@@ -9,6 +9,10 @@ enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY }
 const HEART := Color("f0627a")
 const INK := Color("2e1727")
 
+## Who the pet is. Set these in the subclass's _init: the name shows in the chat and the
+## description tells the model what it is ("You are <name>, <description>").
+var pet_name := "Pet"
+var description := "a small creature."
 var mood := Mood.IDLE
 var facing := 1.0 ## 1 = right, -1 = left
 ## Where the mouse is, in this node's local space. The eyes follow it.

@@ -1,7 +1,7 @@
 # Perch
 
-A desktop buddy built in Godot 4.7. Perch is a little jelly slime that lives on the bottom edge of your
-screen. It hops around, waves hello, melts into a puddle for a nap when you leave it alone, and opens a chat bubble when you click it.
+Perch is a desktop pet app built in Godot 4.7. Its first pet is Mochi, a little jelly slime that lives on the
+bottom edge of your screen. It hops around, waves hello, melts into a puddle for a nap when you leave it alone, and opens a chat bubble when you click it.
 It talks to a local [Ollama](https://ollama.com) model, so nothing leaves your machine.
 
 | Saying hello | Chatting | Asleep |
@@ -65,7 +65,10 @@ then: shine streak + dot, ink outline, face (eyes follow the mouse)
 
 1. Make `scripts/<name>.gd` with `extends Pet`, and call `super()` first in `_init()`.
 2. Draw into `_body`, and override `_pose(mood)`, `local_bounds()`, `_head_pos()` and `_shadow_radius()`.
-3. Add it to `PETS` in `scripts/main.gd`. Once there's more than one, the right-click menu offers a choice
+3. Give it a `pet_name` and a `description` in `_init()`. The system prompt is built from them
+   ("You are Mochi, a small, squishy, mint-green jelly slime…"), and the chat header, input and greeting
+   use the name. Switching pets starts a fresh chat.
+4. Add it to `PETS` in `scripts/main.gd`. Once there's more than one, the right-click menu offers a choice
    (saved in `user://perch.cfg`, or `-- --pet=name`).
 
 `tests/run_tests.gd` builds every pet in `PETS`, runs it through every mood, size and facing, and checks

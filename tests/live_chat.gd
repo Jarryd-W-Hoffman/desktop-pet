@@ -16,7 +16,10 @@ func _init() -> void:
 		if model.is_empty():
 			quit(1)
 			return
-		o.chat(model, [{"role": "user", "content": "Say hello in five words."}]))
+		var pet := Slime.new()
+		var system := Conversation.system_prompt(pet.pet_name, pet.description)
+		pet.free()
+		o.chat(model, [{"role": "user", "content": "What are you, and what's your name?"}], system))
 	o.token.connect(func(t: String) -> void:
 		tokens += 1
 		printraw(t))

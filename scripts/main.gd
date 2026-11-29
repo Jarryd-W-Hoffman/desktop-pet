@@ -78,6 +78,7 @@ func _ready() -> void:
 	add_child(panel)
 	panel.submitted.connect(_send)
 	panel.close_requested.connect(close_chat)
+	panel.set_pet_name(buddy.pet_name)
 	panel.resized.connect(_layout)
 
 	_build_note()
@@ -101,7 +102,7 @@ func _ready() -> void:
 		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
 		buddy.flash(Pet.Mood.WAVE, 3.0)
-		say("Hi! Click me to chat.\nRight-click for options.", 5.0)
+		say("Hi, I'm %s! Click me to chat.\nRight-click for options." % buddy.pet_name, 5.0)
 	if _args.get("facing", "") == "left":
 		buddy.facing = -1.0
 
@@ -123,6 +124,8 @@ func _make_pet() -> void:
 		buddy.pet_scale = old.pet_scale
 		buddy.position = old.position
 		old.queue_free()
+	if panel != null:
+		panel.set_pet_name(buddy.pet_name)
 
 
 # --- layout & window -------------------------------------------------------
@@ -373,7 +376,7 @@ func _send(text: String) -> void:
 	_reply_open = true
 	panel.start_reply()
 	buddy.mood = Pet.Mood.THINK
-	ollama.chat(model, history.slice(0, history.size() - 1))
+	ollama.chat(model, history.slice(0, history.size() - 1), Conversation.system_prompt(buddy.pet_name, buddy.description))
 
 
 func _on_token(piece: String) -> void:
@@ -494,6 +497,12 @@ func _on_menu(id: int) -> void:
 			_make_pet()
 			_apply_sizes()
 			buddy.flash(Pet.Mood.HAPPY, 1.5)
+			# A new pet is a new character: start its chat fresh.
+			ollama.cancel()
+			_reply_open = false
+			history.clear()
+			panel.clear()
+			say("Hi, I'm %s!" % buddy.pet_name, 2.5)
 		_ when id >= MENU_PET and id < MENU_PET + SIZE_NAMES.size():
 			_pet_size = id - MENU_PET
 			_save_setting("pet_size", _pet_size)

@@ -1,10 +1,17 @@
 class_name Conversation
 ## Chat history and the Ollama /api/chat request body.
 
-const SYSTEM_PROMPT := """You are Perch, a small round bird who lives on the bottom edge of the user's screen.
-You are a friendly, practical personal assistant. Your replies appear in a small speech bubble,
+## What every pet is told, after its own name and description.
+const ASSISTANT_RULES := """You live on the bottom edge of the user's screen, in a desktop app called Perch.
+If asked who or what you are, answer in character: your name and the creature you are.
+You are also a friendly, practical personal assistant. Your replies appear in a small speech bubble,
 so keep them short: usually one to three sentences, plain text, no markdown headings or tables.
 If the user needs something longer (code, a list of steps), give it, but stay compact."""
+
+
+## The system prompt for a pet: who it is, then how to behave.
+static func system_prompt(name: String, description: String) -> String:
+	return "You are %s, %s\n%s" % [name, description, ASSISTANT_RULES]
 
 ## How many past messages (user + assistant) to send with each request.
 const MAX_TURNS := 16
@@ -18,8 +25,8 @@ static func trim(history: Array, limit: int = MAX_TURNS) -> Array:
 	return out
 
 
-static func body(model: String, history: Array) -> String:
-	var messages: Array = [{"role": "system", "content": SYSTEM_PROMPT}]
+static func body(model: String, history: Array, system: String) -> String:
+	var messages: Array = [{"role": "system", "content": system}]
 	messages.append_array(trim(history))
 	return JSON.stringify({
 		"model": model,

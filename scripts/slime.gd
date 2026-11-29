@@ -32,6 +32,10 @@ var _look := Vector2.ZERO
 
 func _init() -> void:
 	super()
+	pet_name = "Mochi"
+	description = """a small, squishy, mint-green jelly slime with a little drip on top.
+You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.
+You're cheerful and a bit bouncy, but you keep your help clear and useful."""
 	_body.draw.connect(_draw_slime)
 
 

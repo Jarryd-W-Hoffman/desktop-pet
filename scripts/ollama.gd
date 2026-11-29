@@ -52,10 +52,10 @@ func _on_tags(result: int, code: int, _headers: PackedStringArray, body: PackedB
 	models_listed.emit(parsed.get("models", []) if parsed is Dictionary else [])
 
 
-func chat(model: String, history: Array) -> void:
+func chat(model: String, history: Array, system: String) -> void:
 	cancel()
 	_client = HTTPClient.new()
-	_pending_body = Conversation.body(model, history)
+	_pending_body = Conversation.body(model, history, system)
 	_buffer = PackedByteArray()
 	_sent = false
 	var err := _client.connect_to_host(host, port, TLSOptions.client() if tls else null)
