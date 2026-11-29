@@ -1,144 +1,125 @@
 class_name Buddy
 extends Node2D
-## Perch, drawn with plain shapes. The node's origin is the point between its feet.
+## The giraffe, animated from the poses in art/giraffe (cut from the sprite sheet
+## by tools/extract_sprites.py). The node's origin is the point between its feet.
 
-enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD }
+enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY }
 
-const BODY := Color("4fb3a9")
-const BODY_DARK := Color("3a8f87")
-const BELLY := Color("e8f5f1")
-const BEAK := Color("f2a541")
-const LEAF := Color("7bc96f")
-const INK := Color("23303a")
-const CHEEK := Color(1.0, 0.5, 0.55, 0.55)
-
-const RADIUS := 42.0
+const FRAMES_DIR := "res://art/giraffe/"
+const WALK_CYCLE := ["walk1", "walk2", "walk3", "walk2"]
+const WALK_FPS := 7.0
 
 var mood := Mood.IDLE
 var facing := 1.0 ## 1 = right, -1 = left
-## Where the eyes look, in this node's local space.
+## Where the mouse is, in this node's local space (kept for callers; unused by the sprites).
 var look_at_point := Vector2.ZERO
+## Overall size. 1.0 = the sheet's pixels.
+var pet_scale := 1.15:
+	set(v):
+		pet_scale = v
+		queue_redraw()
 
+var _frames := {} ## name -> {texture, anchor: Vector2, facing: float}
+var _sprite: Sprite2D
 var _t := 0.0
 var _blink := 0.0
-var _next_blink := 2.5
-var _squash := 0.0 ## brief landing squash, decays to 0
+var _next_blink := 3.0
+var _sway := 0.0
+var _squash := 0.0
+var _flash_mood := Mood.IDLE
+var _flash_time := 0.0
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	_next_blink -= delta
-	if _next_blink <= 0.0:
-		_blink = 0.14
-		_next_blink = randf_range(2.0, 5.5)
-	_blink = maxf(0.0, _blink - delta)
-	_squash = move_toward(_squash, 0.0, delta * 3.0)
-	queue_redraw()
+func _init() -> void:
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FRAMES_DIR + "frames.json"))
+	for name: String in meta:
+		var m: Dictionary = meta[name]
+		_frames[name] = {
+			"texture": load(FRAMES_DIR + name + ".png"),
+			"anchor": Vector2(m.anchor[0], m.anchor[1]),
+			"facing": float(m.facing),
+		}
+	_sprite = Sprite2D.new()
+	_sprite.centered = false
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_sprite)
+
+
+## Shows `m` for `seconds`, then goes back to whatever `mood` is.
+func flash(m: Mood, seconds: float) -> void:
+	_flash_mood = m
+	_flash_time = seconds
 
 
 func land() -> void:
 	_squash = 1.0
 
 
-## The area the body covers, in this node's local space (for clicks and passthrough).
+## The area the giraffe covers, in this node's local space (for clicks and passthrough).
 func local_bounds() -> Rect2:
-	return Rect2(-RADIUS - 6, -RADIUS * 2.0 - 30, RADIUS * 2.0 + 12, RADIUS * 2.0 + 34)
+	var w := 112.0 * pet_scale
+	var h := 150.0 * pet_scale
+	return Rect2(-w * 0.5, -h, w, h + 4)
 
 
-func _draw() -> void:
-	var bob := 0.0
-	var stretch := 0.0
-	match mood:
-		Mood.WALK:
-			bob = -absf(sin(_t * 9.0)) * 5.0
-		Mood.IDLE, Mood.LISTEN:
-			stretch = sin(_t * 2.2) * 0.025
-		Mood.THINK:
-			stretch = sin(_t * 5.0) * 0.03
-		Mood.TALK:
-			bob = -absf(sin(_t * 7.0)) * 2.0
-		Mood.SLEEP:
-			stretch = sin(_t * 1.2) * 0.04
-		Mood.HELD:
-			stretch = 0.08
-	var sx := 1.0 + _squash * 0.18 - stretch
-	var sy := 1.0 - _squash * 0.2 + stretch
-	var center := Vector2(0, -RADIUS * sy - 6 + bob)
+func shown_mood() -> Mood:
+	return _flash_mood if _flash_time > 0.0 else mood
 
-	# Shadow and feet stay on the ground.
-	draw_set_transform(Vector2(0, -1), 0, Vector2(1, 0.22))
-	draw_circle(Vector2.ZERO, RADIUS * 0.85, Color(0, 0, 0, 0.18))
-	draw_set_transform(Vector2.ZERO)
-	_draw_feet(bob)
 
-	# Body.
-	draw_set_transform(center, 0, Vector2(sx, sy))
-	draw_circle(Vector2.ZERO, RADIUS, BODY)
-	draw_circle(Vector2(0, RADIUS * 0.3), RADIUS * 0.62, BELLY)
-	# Wing on the back side.
-	var flap := sin(_t * 18.0) * 0.35 if mood == Mood.HELD else sin(_t * 2.0) * 0.06
-	draw_set_transform(center + Vector2(-facing * RADIUS * 0.62 * sx, 4), -facing * (0.35 + flap), Vector2(sx * 0.5, sy * 0.78))
-	draw_circle(Vector2.ZERO, RADIUS * 0.55, BODY_DARK)
-	draw_set_transform(Vector2.ZERO)
-
-	# Leaf tuft.
-	var tip := center + Vector2(facing * 6, -RADIUS * sy - 18)
-	var base := center + Vector2(0, -RADIUS * sy + 4)
-	draw_colored_polygon(_leaf(base, tip, 9.0), LEAF)
-
-	# Face.
-	var face := center + Vector2(facing * 7, -4)
-	var gaze := (look_at_point - face).limit_length(60.0) / 60.0
-	for side: float in [-1.0, 1.0]:
-		var eye := face + Vector2(side * 15, -6)
-		if mood == Mood.SLEEP or _blink > 0.0:
-			draw_arc(eye + Vector2(0, 1), 6, 0.2, PI - 0.2, 8, INK, 2.5, true)
+func _process(delta: float) -> void:
+	_t += delta
+	_flash_time = maxf(0.0, _flash_time - delta)
+	_squash = move_toward(_squash, 0.0, delta * 3.5)
+	_blink = maxf(0.0, _blink - delta)
+	_sway = maxf(0.0, _sway - delta)
+	_next_blink -= delta
+	if _next_blink <= 0.0:
+		_next_blink = randf_range(2.5, 6.0)
+		if randf() < 0.25:
+			_sway = 1.6
 		else:
-			draw_circle(eye, 9.0, Color.WHITE)
-			var pupil := eye + gaze * 3.5
-			draw_circle(pupil, 4.6 if mood != Mood.THINK else 3.6, INK)
-			draw_circle(pupil + Vector2(-1.5, -1.7), 1.4, Color.WHITE)
-		draw_circle(face + Vector2(side * 24, 9), 5.5, CHEEK)
+			_blink = 0.18
 
-	var beak_open := 0.0
-	if mood == Mood.TALK:
-		beak_open = (sin(_t * 16.0) * 0.5 + 0.5) * 4.0
-	var bk := face + Vector2(0, 7)
-	draw_colored_polygon(PackedVector2Array([bk + Vector2(-7, 0), bk + Vector2(7, 0), bk + Vector2(facing * 2, 7)]), BEAK)
-	if beak_open > 0.5:
-		draw_colored_polygon(PackedVector2Array([bk + Vector2(-5, 2), bk + Vector2(5, 2), bk + Vector2(facing * 2, 4 + beak_open)]), BEAK.darkened(0.25))
+	var frame := "idle"
+	var bob := 0.0
+	var sx := 1.0
+	var sy := 1.0
+	var tilt := 0.0
+	match shown_mood():
+		Mood.IDLE, Mood.LISTEN:
+			frame = "blink" if _blink > 0.0 else ("sway" if _sway > 0.0 else "idle")
+			sy += sin(_t * 2.0) * 0.012
+		Mood.WALK:
+			frame = WALK_CYCLE[int(_t * WALK_FPS) % WALK_CYCLE.size()]
+			bob = -absf(sin(_t * WALK_FPS * PI * 0.5)) * 2.0
+		Mood.THINK:
+			frame = "typing"
+		Mood.TALK:
+			frame = "typing"
+			bob = -absf(sin(_t * 9.0)) * 2.0
+		Mood.SLEEP:
+			frame = "sleep"
+			sy += sin(_t * 1.3) * 0.02
+		Mood.HELD:
+			frame = "happy"
+			tilt = sin(_t * 10.0) * 0.08
+		Mood.WAVE:
+			frame = "wave"
+		Mood.HAPPY:
+			frame = "happy"
+			bob = -absf(sin(_t * 6.0)) * 5.0
 
-	if mood == Mood.SLEEP:
-		_draw_zzz(center + Vector2(facing * 34, -RADIUS - 12))
-
-
-func _draw_feet(bob: float) -> void:
-	for side: float in [-1.0, 1.0]:
-		var lift := 0.0
-		if mood == Mood.WALK:
-			lift = maxf(0.0, sin(_t * 9.0 + (0.0 if side < 0 else PI))) * 4.0
-		var foot := Vector2(side * 13, -2 - lift)
-		draw_line(foot + Vector2(0, -6 + bob * 0.5), foot, BEAK.darkened(0.15), 3.0, true)
-		for toe: float in [-1.0, 0.0, 1.0]:
-			draw_line(foot, foot + Vector2(toe * 5 + facing * 2, 2), BEAK.darkened(0.15), 2.5, true)
-
-
-func _draw_zzz(at: Vector2) -> void:
-	var font := ThemeDB.fallback_font
-	for i in 3:
-		var phase := fmod(_t * 0.6 + i / 3.0, 1.0)
-		var pos := at + Vector2(facing * phase * 18, -phase * 34)
-		draw_string(font, pos, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 + i * 3), Color(INK, 1.0 - phase))
-
-
-static func _leaf(base: Vector2, tip: Vector2, width: float) -> PackedVector2Array:
-	var dir := (tip - base)
-	var n := dir.orthogonal().normalized() * width
-	var pts := PackedVector2Array()
-	for i in 9:
-		var t := i / 8.0
-		pts.append(base + dir * t + n * sin(t * PI))
-	for i in range(7, 0, -1):
-		var t := i / 8.0
-		pts.append(base + dir * t - n * sin(t * PI) * 0.4)
-	return pts
+	sx += _squash * 0.12
+	sy -= _squash * 0.14
+	var f: Dictionary = _frames[frame]
+	# Never mirror the sleep pose: its "Zzz" would read backwards.
+	var flip: bool = frame != "sleep" and signf(facing) != f.facing
+	_sprite.texture = f.texture
+	_sprite.flip_h = flip
+	var anchor: Vector2 = f.anchor
+	if flip:
+		anchor.x = f.texture.get_width() - anchor.x
+	_sprite.offset = -anchor
+	_sprite.position = Vector2(0, bob)
+	_sprite.rotation = tilt
+	_sprite.scale = Vector2(sx, sy) * pet_scale

@@ -1,9 +1,10 @@
 extends Node2D
-## Perch's window: a small transparent, borderless, always-on-top window that
-## walks along the bottom of the screen. Only the bird (and the chat bubble,
-## when open) catch the mouse; everything else is click-through.
+## Perch's window: a transparent, borderless, always-on-top window that walks
+## along the bottom of the screen. Only the giraffe (and the chat bubble, when
+## open) catch the mouse; everything else is click-through.
 ##
-## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --mood=sleep|think|talk  --no-wander
+## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
+##   --mood=sleep|think|talk|wave|happy|walk  --pet-size=0..2  --text-size=0..2
 
 const SETTINGS_PATH := "user://perch.cfg"
 const GRAVITY := 2600.0
@@ -12,11 +13,18 @@ const SLEEP_AFTER := 120.0 ## seconds without interaction
 const DRAG_THRESHOLD := 5.0
 const MENU_CLEAR := 1000
 const MENU_QUIT := 1001
+const MENU_PET := 2000 ## + size index
+const MENU_TEXT := 2100 ## + size index
+const SIZE_NAMES := ["Small", "Medium", "Large"]
+## Giraffe scale (1.0 = sprite sheet pixels) and chat text scale, per menu choice.
+const PET_SIZES := [0.95, 1.15, 1.5]
+const TEXT_SIZES := [1.2, 1.5, 1.9]
 
 var buddy: Buddy
 var panel: ChatPanel
 var note: PanelContainer
 var note_label: Label
+var _note_box := StyleBoxFlat.new()
 var menu: PopupMenu
 var ollama: Ollama
 
@@ -40,6 +48,8 @@ var _wx := 0.0 ## sub-pixel window x while walking
 var _note_timer := 0.0
 var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
+var _pet_size := 1
+var _text_size := 1
 
 
 func _ready() -> void:
@@ -68,8 +78,10 @@ func _ready() -> void:
 	_build_note()
 	_build_menu()
 
-	_layout()
-	_place_on_floor(true)
+	_pet_size = int(_args.get("pet-size", _load_setting("pet_size", 1)))
+	_text_size = int(_args.get("text-size", _load_setting("text_size", 1)))
+	win.size_changed.connect(_layout)
+	_apply_sizes(true)
 	model = _load_setting("model", "")
 	panel.set_model(model)
 	if not _args.has("demo"):
@@ -78,8 +90,12 @@ func _ready() -> void:
 	if _args.has("demo"):
 		_demo()
 	elif _args.has("mood"):
-		buddy.mood = {"sleep": Buddy.Mood.SLEEP, "think": Buddy.Mood.THINK, "talk": Buddy.Mood.TALK}.get(_args.mood, Buddy.Mood.IDLE)
+		buddy.mood = {
+			"sleep": Buddy.Mood.SLEEP, "think": Buddy.Mood.THINK, "talk": Buddy.Mood.TALK,
+			"wave": Buddy.Mood.WAVE, "happy": Buddy.Mood.HAPPY, "walk": Buddy.Mood.WALK,
+		}.get(_args.mood, Buddy.Mood.IDLE)
 	else:
+		buddy.flash(Buddy.Mood.WAVE, 3.0)
 		say("Hi! Click me to chat.\nRight-click for options.", 5.0)
 
 	if _args.has("shot"):
@@ -88,12 +104,40 @@ func _ready() -> void:
 
 # --- layout & window -------------------------------------------------------
 
+## Applies the giraffe and text sizes and resizes the window to fit them,
+## keeping the giraffe's feet where they were.
+func _apply_sizes(first: bool = false) -> void:
+	var ui: float = TEXT_SIZES[_text_size]
+	buddy.pet_scale = PET_SIZES[_pet_size]
+	panel.set_ui_scale(ui)
+	note_label.add_theme_font_size_override("font_size", int(13 * ui))
+	_note_box.set_corner_radius_all(int(14 * ui))
+	_note_box.set_content_margin_all(10 * ui)
+	_note_box.shadow_size = int(6 * ui)
+	menu.add_theme_font_size_override("font_size", int(13 * ui))
+	menu.add_theme_constant_override("v_separation", int(6 * ui))
+
+	var body := buddy.local_bounds()
+	var w := maxf(ChatPanel.WIDTH * ui, body.size.x) + 40.0 * ui
+	var h := body.size.y + panel.max_height() + 30.0
+	var win := get_window()
+	var feet := win.position + Vector2i(win.size.x / 2, win.size.y)
+	win.size = Vector2i(int(w), int(h))
+	_layout()
+	if first:
+		_place_on_floor(true)
+		return
+	_place_on_floor(false)
+	var x := clampi(feet.x - win.size.x / 2, _usable.position.x, _usable.end.x - win.size.x)
+	win.position = Vector2i(x, _floor_y)
+	_wx = x
+
 func _layout() -> void:
 	var size := get_viewport_rect().size
 	buddy.position = Vector2(size.x * 0.5, size.y - 6)
 	var body := _body_rect()
 	if panel.visible:
-		panel.position = Vector2((size.x - panel.size.x) * 0.5, body.position.y - panel.size.y - 4)
+		panel.position = Vector2((size.x - panel.size.x) * 0.5, body.position.y - panel.size.y - 14.0 * panel.ui_scale)
 	if note.visible:
 		note.size = note.get_combined_minimum_size()
 		note.position = Vector2((size.x - note.size.x) * 0.5, body.position.y - note.size.y - 2)
@@ -233,6 +277,7 @@ func _on_click() -> void:
 	var was_asleep := buddy.mood == Buddy.Mood.SLEEP
 	_wake()
 	if was_asleep:
+		buddy.flash(Buddy.Mood.WAVE, 2.0)
 		say("Oh! Hi there.", 2.5)
 		return
 	if panel.visible:
@@ -265,9 +310,11 @@ func open_chat() -> void:
 	panel.visible = true
 	panel.set_model(model)
 	buddy.facing = 1.0
+	buddy.flash(Buddy.Mood.WAVE, 1.2)
 	_layout()
-	get_window().grab_focus()
-	panel.focus_input()
+	if not _args.has("shot"): # screenshots mustn't steal the keyboard from whatever you're typing in
+		get_window().grab_focus()
+		panel.focus_input()
 	if model.is_empty():
 		ollama.list_models()
 
@@ -281,6 +328,7 @@ func close_chat() -> void:
 
 func say(text: String, seconds: float) -> void:
 	note_label.text = text
+	note.size = Vector2.ZERO
 	note.visible = true
 	_note_timer = seconds
 	_layout()
@@ -315,6 +363,7 @@ func _on_finished() -> void:
 	_reply_open = false
 	panel.end_reply()
 	buddy.mood = Buddy.Mood.LISTEN if panel.visible else Buddy.Mood.IDLE
+	buddy.flash(Buddy.Mood.HAPPY, 1.6)
 	if String(history[-1].content).strip_edges().is_empty():
 		history.resize(history.size() - 2)
 	elif not panel.visible:
@@ -340,17 +389,12 @@ func _on_models(tags: Array) -> void:
 
 func _build_note() -> void:
 	note = PanelContainer.new()
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("fdfcf8")
-	box.set_corner_radius_all(14)
-	box.set_content_margin_all(10)
-	box.shadow_color = Color(0, 0, 0, 0.15)
-	box.shadow_size = 6
-	note.add_theme_stylebox_override("panel", box)
+	_note_box.bg_color = ChatPanel.BG
+	_note_box.shadow_color = Color(0, 0, 0, 0.18)
+	note.add_theme_stylebox_override("panel", _note_box)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	note_label = Label.new()
-	note_label.add_theme_color_override("font_color", Color("23303a"))
-	note_label.add_theme_font_size_override("font_size", 13)
+	note_label.add_theme_color_override("font_color", ChatPanel.INK)
 	note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.add_child(note_label)
 	note.visible = false
@@ -373,6 +417,14 @@ func _rebuild_menu() -> void:
 		var name: String = models[i].name
 		menu.add_radio_check_item(name + ("  ☁" if Models.is_cloud(models[i]) else ""), i)
 		menu.set_item_checked(menu.get_item_index(i), name == model)
+	menu.add_separator("Giraffe size")
+	for i in SIZE_NAMES.size():
+		menu.add_radio_check_item(SIZE_NAMES[i], MENU_PET + i)
+		menu.set_item_checked(menu.get_item_index(MENU_PET + i), i == _pet_size)
+	menu.add_separator("Text size")
+	for i in SIZE_NAMES.size():
+		menu.add_radio_check_item(SIZE_NAMES[i], MENU_TEXT + i)
+		menu.set_item_checked(menu.get_item_index(MENU_TEXT + i), i == _text_size)
 	menu.add_separator()
 	menu.add_item("Clear chat", MENU_CLEAR)
 	menu.add_item("Quit Perch", MENU_QUIT)
@@ -403,6 +455,14 @@ func _on_menu(id: int) -> void:
 			panel.clear()
 		999:
 			ollama.list_models()
+		_ when id >= MENU_TEXT and id < MENU_TEXT + SIZE_NAMES.size():
+			_text_size = id - MENU_TEXT
+			_save_setting("text_size", _text_size)
+			_apply_sizes()
+		_ when id >= MENU_PET and id < MENU_PET + SIZE_NAMES.size():
+			_pet_size = id - MENU_PET
+			_save_setting("pet_size", _pet_size)
+			_apply_sizes()
 		_:
 			if id >= 0 and id < models.size():
 				model = models[id].name

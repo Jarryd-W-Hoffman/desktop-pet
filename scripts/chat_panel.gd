@@ -5,17 +5,25 @@ extends PanelContainer
 signal submitted(text: String)
 signal close_requested
 
-const WIDTH := 340.0
-const MAX_LOG_HEIGHT := 290.0
-const BG := Color("fdfcf8")
-const INK := Color("23303a")
-const MUTED := Color("6b7a85")
-const ACCENT := Color("3a8f87")
+const WIDTH := 340.0 ## at ui_scale 1.0
+const MAX_LOG_HEIGHT := 290.0 ## at ui_scale 1.0
+const BG := Color("fffaf0")
+const INK := Color("2e2418")
+const MUTED := Color("8a7a66")
+const ACCENT := Color("c7772a")
+const FIELD := Color("f6ecd9")
+
+var ui_scale := 1.5
 
 var _log: RichTextLabel
 var _scroll: ScrollContainer
 var _input: LineEdit
 var _model_label: Label
+var _close: Button
+var _col: VBoxContainer
+var _box := StyleBoxFlat.new()
+var _field := StyleBoxFlat.new()
+var _focused := StyleBoxFlat.new()
 var _thinking := false
 var _dots := 0.0
 var _transcript := "" ## bbcode of finished messages
@@ -23,43 +31,33 @@ var _live := "" ## the reply being streamed, plain text
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(WIDTH, 0)
-	var box := StyleBoxFlat.new()
-	box.bg_color = BG
-	box.set_corner_radius_all(18)
-	box.set_content_margin_all(14)
-	box.shadow_color = Color(0, 0, 0, 0.18)
-	box.shadow_size = 8
-	box.shadow_offset = Vector2(0, 3)
-	box.border_color = Color(ACCENT, 0.35)
-	box.set_border_width_all(1)
-	add_theme_stylebox_override("panel", box)
+	_box.bg_color = BG
+	_box.shadow_color = Color(0, 0, 0, 0.2)
+	_box.border_color = Color(ACCENT, 0.4)
+	add_theme_stylebox_override("panel", _box)
 
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	add_child(col)
+	_col = VBoxContainer.new()
+	add_child(_col)
 
 	var header := HBoxContainer.new()
-	col.add_child(header)
+	_col.add_child(header)
 	_model_label = Label.new()
 	_model_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_model_label.add_theme_color_override("font_color", MUTED)
-	_model_label.add_theme_font_size_override("font_size", 11)
 	_model_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	header.add_child(_model_label)
-	var close := Button.new()
-	close.text = "×"
-	close.flat = true
-	close.focus_mode = Control.FOCUS_NONE
-	close.add_theme_color_override("font_color", MUTED)
-	close.add_theme_color_override("font_hover_color", INK)
-	close.add_theme_font_size_override("font_size", 18)
-	close.pressed.connect(func() -> void: close_requested.emit())
-	header.add_child(close)
+	_close = Button.new()
+	_close.text = "×"
+	_close.flat = true
+	_close.focus_mode = Control.FOCUS_NONE
+	_close.add_theme_color_override("font_color", MUTED)
+	_close.add_theme_color_override("font_hover_color", INK)
+	_close.pressed.connect(func() -> void: close_requested.emit())
+	header.add_child(_close)
 
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(_scroll)
+	_col.add_child(_scroll)
 	_log = RichTextLabel.new()
 	_log.bbcode_enabled = true
 	_log.fit_content = true
@@ -67,29 +65,54 @@ func _init() -> void:
 	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log.add_theme_color_override("default_color", INK)
 	_log.add_theme_color_override("selection_color", Color(ACCENT, 0.3))
-	_log.add_theme_font_size_override("normal_font_size", 14)
-	_log.add_theme_constant_override("line_separation", 3)
 	_scroll.add_child(_log)
+	# The text's height depends on its final width, so measure again after layout.
+	_log.resized.connect(func() -> void: _fit.call_deferred())
 
 	_input = LineEdit.new()
 	_input.placeholder_text = "Ask Perch anything…"
 	_input.add_theme_color_override("font_color", INK)
 	_input.add_theme_color_override("font_placeholder_color", MUTED)
 	_input.add_theme_color_override("caret_color", ACCENT)
-	var field := StyleBoxFlat.new()
-	field.bg_color = Color("eef4f2")
-	field.set_corner_radius_all(10)
-	field.content_margin_left = 10
-	field.content_margin_right = 10
-	field.content_margin_top = 7
-	field.content_margin_bottom = 7
-	_input.add_theme_stylebox_override("normal", field)
-	var focused := field.duplicate()
-	focused.border_color = Color(ACCENT, 0.6)
-	focused.set_border_width_all(1)
-	_input.add_theme_stylebox_override("focus", focused)
+	_field.bg_color = FIELD
+	_focused.bg_color = FIELD
+	_focused.border_color = Color(ACCENT, 0.7)
+	_input.add_theme_stylebox_override("normal", _field)
+	_input.add_theme_stylebox_override("focus", _focused)
 	_input.text_submitted.connect(_on_submit)
-	col.add_child(_input)
+	_col.add_child(_input)
+	set_ui_scale(ui_scale)
+
+
+## Resizes the whole bubble: width, fonts, padding, corners.
+func set_ui_scale(f: float) -> void:
+	ui_scale = f
+	custom_minimum_size = Vector2(WIDTH * f, 0)
+	_box.set_corner_radius_all(int(18 * f))
+	_box.set_content_margin_all(14 * f)
+	_box.shadow_size = int(8 * f)
+	_box.shadow_offset = Vector2(0, 3 * f)
+	_box.set_border_width_all(maxi(1, int(f)))
+	_col.add_theme_constant_override("separation", int(8 * f))
+	_model_label.add_theme_font_size_override("font_size", int(11 * f))
+	_close.add_theme_font_size_override("font_size", int(18 * f))
+	for k: String in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size"]:
+		_log.add_theme_font_size_override(k, int(14 * f))
+	_log.add_theme_constant_override("line_separation", int(3 * f))
+	_input.add_theme_font_size_override("font_size", int(14 * f))
+	for box: StyleBoxFlat in [_field, _focused]:
+		box.set_corner_radius_all(int(10 * f))
+		box.content_margin_left = 10 * f
+		box.content_margin_right = 10 * f
+		box.content_margin_top = 7 * f
+		box.content_margin_bottom = 7 * f
+	_focused.set_border_width_all(maxi(1, int(f)))
+	_render()
+
+
+## Tallest the bubble can get (plus its tail), for sizing the window.
+func max_height() -> float:
+	return (MAX_LOG_HEIGHT + 130.0) * ui_scale
 
 
 func _process(delta: float) -> void:
@@ -99,10 +122,11 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	# Tail pointing down at the bird.
+	# Tail pointing down at the giraffe.
 	var x := size.x * 0.5
 	var y := size.y - 1
-	draw_colored_polygon(PackedVector2Array([Vector2(x - 11, y), Vector2(x + 11, y), Vector2(x + 2, y + 14)]), BG)
+	var f := ui_scale
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 11 * f, y), Vector2(x + 11 * f, y), Vector2(x + 2 * f, y + 14 * f)]), BG)
 
 
 func set_model(name: String) -> void:
@@ -183,7 +207,7 @@ func _render() -> void:
 
 
 func _fit() -> void:
-	var h := minf(_log.get_content_height(), MAX_LOG_HEIGHT) if _log.visible else 0.0
+	var h := minf(_log.get_content_height(), MAX_LOG_HEIGHT * ui_scale) if _log.visible else 0.0
 	_scroll.custom_minimum_size.y = h
 	_scroll.visible = h > 0.0
 	size = get_combined_minimum_size()

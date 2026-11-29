@@ -13,6 +13,7 @@ func check(cond: bool, what: String) -> void:
 
 
 func _init() -> void:
+	test_scripts_compile()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -21,6 +22,17 @@ func _init() -> void:
 	if failures == 0:
 		print("ALL TESTS PASSED")
 	quit(1 if failures > 0 else 0)
+
+
+func test_scripts_compile() -> void:
+	for path in ["res://scripts/main.gd", "res://scripts/buddy.gd", "res://scripts/chat_panel.gd", "res://scripts/ollama.gd"]:
+		var script: GDScript = load(path)
+		check(script != null and script.can_instantiate(), path + " compiles")
+	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://art/giraffe/frames.json"))
+	check(meta is Dictionary, "frames.json parses")
+	if meta is Dictionary:
+		for name in ["idle", "blink", "sway", "walk1", "walk2", "walk3", "wave", "happy", "typing", "sleep"]:
+			check(meta.has(name) and ResourceLoader.exists("res://art/giraffe/%s.png" % name), "frame " + name)
 
 
 func test_ndjson() -> void:
