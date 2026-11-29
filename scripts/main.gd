@@ -1,10 +1,10 @@
 extends Node2D
 ## Perch's window: a transparent, borderless, always-on-top window that walks
-## along the bottom of the screen. Only the giraffe (and the chat bubble, when
+## along the bottom of the screen. Only the pet (and the chat bubble, when
 ## open) catch the mouse; everything else is click-through.
 ##
 ## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
-##   --mood=sleep|think|talk|wave|happy|walk  --pet-size=0..2  --text-size=0..2
+##   --mood=sleep|think|talk|wave|happy|walk  --pet-size=0..2  --text-size=0..2  --pet=slime
 
 const SETTINGS_PATH := "user://perch.cfg"
 const GRAVITY := 2600.0
@@ -15,12 +15,16 @@ const MENU_CLEAR := 1000
 const MENU_QUIT := 1001
 const MENU_PET := 2000 ## + size index
 const MENU_TEXT := 2100 ## + size index
+const MENU_KIND := 2200 ## + index into PETS
+## Menu name -> pet script. The first is the default.
+## Add a pet: subclass Pet (see scripts/pet.gd) and list it here.
+const PETS := {"Slime": "res://scripts/slime.gd"}
 const SIZE_NAMES := ["Small", "Medium", "Large"]
-## Giraffe scale (1.0 = sprite sheet pixels) and chat text scale, per menu choice.
+## Pet scale and chat text scale, per menu choice.
 const PET_SIZES := [0.95, 1.15, 1.5]
 const TEXT_SIZES := [1.2, 1.5, 1.9]
 
-var buddy: Buddy
+var buddy: Pet
 var panel: ChatPanel
 var note: PanelContainer
 var note_label: Label
@@ -50,6 +54,7 @@ var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
 var _pet_size := 1
 var _text_size := 1
+var _pet_kind := ""
 
 
 func _ready() -> void:
@@ -65,8 +70,8 @@ func _ready() -> void:
 	ollama.finished.connect(_on_finished)
 	ollama.failed.connect(_on_failed)
 
-	buddy = Buddy.new()
-	add_child(buddy)
+	_pet_kind = str(_args.get("pet", _load_setting("pet", PETS.keys()[0]))).capitalize()
+	_make_pet()
 
 	panel = ChatPanel.new()
 	panel.visible = false
@@ -91,11 +96,11 @@ func _ready() -> void:
 		_demo()
 	elif _args.has("mood"):
 		buddy.mood = {
-			"sleep": Buddy.Mood.SLEEP, "think": Buddy.Mood.THINK, "talk": Buddy.Mood.TALK,
-			"wave": Buddy.Mood.WAVE, "happy": Buddy.Mood.HAPPY, "walk": Buddy.Mood.WALK,
-		}.get(_args.mood, Buddy.Mood.IDLE)
+			"sleep": Pet.Mood.SLEEP, "think": Pet.Mood.THINK, "talk": Pet.Mood.TALK,
+			"wave": Pet.Mood.WAVE, "happy": Pet.Mood.HAPPY, "walk": Pet.Mood.WALK,
+		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
-		buddy.flash(Buddy.Mood.WAVE, 3.0)
+		buddy.flash(Pet.Mood.WAVE, 3.0)
 		say("Hi! Click me to chat.\nRight-click for options.", 5.0)
 	if _args.get("facing", "") == "left":
 		buddy.facing = -1.0
@@ -104,10 +109,26 @@ func _ready() -> void:
 		_take_shot.call_deferred()
 
 
+## Creates the pet for `_pet_kind`, taking over from the old one if there was one.
+func _make_pet() -> void:
+	if not PETS.has(_pet_kind):
+		_pet_kind = PETS.keys()[0]
+	var old := buddy
+	buddy = (load(PETS[_pet_kind]) as GDScript).new()
+	add_child(buddy)
+	move_child(buddy, 0) # behind the bubble and notes
+	if old != null:
+		buddy.facing = old.facing
+		buddy.mood = old.mood
+		buddy.pet_scale = old.pet_scale
+		buddy.position = old.position
+		old.queue_free()
+
+
 # --- layout & window -------------------------------------------------------
 
-## Applies the giraffe and text sizes and resizes the window to fit them,
-## keeping the giraffe's feet where they were.
+## Applies the pet and text sizes and resizes the window to fit them,
+## keeping the pet's feet where they were.
 func _apply_sizes(first: bool = false) -> void:
 	var ui: float = TEXT_SIZES[_text_size]
 	buddy.pet_scale = PET_SIZES[_pet_size]
@@ -199,31 +220,31 @@ func _process(delta: float) -> void:
 			y = _floor_y
 			_falling = false
 			buddy.land()
-			buddy.mood = Buddy.Mood.IDLE
+			buddy.mood = Pet.Mood.IDLE
 		win.position = Vector2i(win.position.x, y)
 		return
 
 	_idle_time += delta
 	if panel.visible:
 		_target_x = -1.0
-		if not _reply_open and buddy.mood != Buddy.Mood.TALK:
-			buddy.mood = Buddy.Mood.LISTEN
+		if not _reply_open and buddy.mood != Pet.Mood.TALK:
+			buddy.mood = Pet.Mood.LISTEN
 		return
 
-	if buddy.mood == Buddy.Mood.SLEEP:
+	if buddy.mood == Pet.Mood.SLEEP:
 		return
 	if _idle_time > SLEEP_AFTER and _target_x < 0.0:
-		buddy.mood = Buddy.Mood.SLEEP
+		buddy.mood = Pet.Mood.SLEEP
 		return
 
 	if _target_x >= 0.0:
 		var dx := _target_x - _wx
 		if absf(dx) < 2.0:
 			_target_x = -1.0
-			buddy.mood = Buddy.Mood.IDLE
+			buddy.mood = Pet.Mood.IDLE
 		else:
 			buddy.facing = signf(dx)
-			buddy.mood = Buddy.Mood.WALK
+			buddy.mood = Pet.Mood.WALK
 			_wx += signf(dx) * minf(WALK_SPEED * delta, absf(dx))
 			win.position = Vector2i(int(_wx), _floor_y)
 		return
@@ -268,7 +289,7 @@ func _input(event: InputEvent) -> void:
 		if Vector2(DisplayServer.mouse_get_position() - _press_mouse).length() > DRAG_THRESHOLD:
 			_dragging = true
 			_wake()
-			buddy.mood = Buddy.Mood.HELD
+			buddy.mood = Pet.Mood.HELD
 			_target_x = -1.0
 	elif event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE and panel.visible:
 		close_chat()
@@ -276,10 +297,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_click() -> void:
-	var was_asleep := buddy.mood == Buddy.Mood.SLEEP
+	var was_asleep := buddy.mood == Pet.Mood.SLEEP
 	_wake()
 	if was_asleep:
-		buddy.flash(Buddy.Mood.WAVE, 2.0)
+		buddy.flash(Pet.Mood.WAVE, 2.0)
 		say("Oh! Hi there.", 2.5)
 		return
 	if panel.visible:
@@ -298,13 +319,13 @@ func _drop() -> void:
 	_falling = win.position.y < _floor_y
 	if not _falling:
 		buddy.land()
-		buddy.mood = Buddy.Mood.IDLE
+		buddy.mood = Pet.Mood.IDLE
 
 
 func _wake() -> void:
 	_idle_time = 0.0
-	if buddy.mood == Buddy.Mood.SLEEP:
-		buddy.mood = Buddy.Mood.IDLE
+	if buddy.mood == Pet.Mood.SLEEP:
+		buddy.mood = Pet.Mood.IDLE
 
 
 func open_chat() -> void:
@@ -312,7 +333,7 @@ func open_chat() -> void:
 	panel.visible = true
 	panel.set_model(model)
 	buddy.facing = 1.0
-	buddy.flash(Buddy.Mood.WAVE, 1.2)
+	buddy.flash(Pet.Mood.WAVE, 1.2)
 	_layout()
 	if not _args.has("shot"): # screenshots mustn't steal the keyboard from whatever you're typing in
 		get_window().grab_focus()
@@ -323,7 +344,7 @@ func open_chat() -> void:
 
 func close_chat() -> void:
 	panel.visible = false
-	buddy.mood = Buddy.Mood.IDLE
+	buddy.mood = Pet.Mood.IDLE
 	_idle_time = 0.0
 	_layout()
 
@@ -351,21 +372,21 @@ func _send(text: String) -> void:
 	history.append({"role": "assistant", "content": ""})
 	_reply_open = true
 	panel.start_reply()
-	buddy.mood = Buddy.Mood.THINK
+	buddy.mood = Pet.Mood.THINK
 	ollama.chat(model, history.slice(0, history.size() - 1))
 
 
 func _on_token(piece: String) -> void:
 	history[-1].content += piece
-	buddy.mood = Buddy.Mood.TALK
+	buddy.mood = Pet.Mood.TALK
 	panel.append_reply(piece)
 
 
 func _on_finished() -> void:
 	_reply_open = false
 	panel.end_reply()
-	buddy.mood = Buddy.Mood.LISTEN if panel.visible else Buddy.Mood.IDLE
-	buddy.flash(Buddy.Mood.HAPPY, 1.6)
+	buddy.mood = Pet.Mood.LISTEN if panel.visible else Pet.Mood.IDLE
+	buddy.flash(Pet.Mood.HAPPY, 1.6)
 	if String(history[-1].content).strip_edges().is_empty():
 		history.resize(history.size() - 2)
 	elif not panel.visible:
@@ -375,7 +396,7 @@ func _on_finished() -> void:
 func _on_failed(message: String) -> void:
 	_reply_open = false
 	panel.show_error(message)
-	buddy.mood = Buddy.Mood.IDLE
+	buddy.mood = Pet.Mood.IDLE
 	if history.size() >= 2 and history[-1].role == "assistant":
 		history.resize(history.size() - 2)
 
@@ -419,7 +440,13 @@ func _rebuild_menu() -> void:
 		var name: String = models[i].name
 		menu.add_radio_check_item(name + ("  ☁" if Models.is_cloud(models[i]) else ""), i)
 		menu.set_item_checked(menu.get_item_index(i), name == model)
-	menu.add_separator("Giraffe size")
+	if PETS.size() > 1: # a choice only once there's more than one pet
+		menu.add_separator("Pet")
+		var kinds := PETS.keys()
+		for i in kinds.size():
+			menu.add_radio_check_item(kinds[i], MENU_KIND + i)
+			menu.set_item_checked(menu.get_item_index(MENU_KIND + i), kinds[i] == _pet_kind)
+	menu.add_separator("Pet size")
 	for i in SIZE_NAMES.size():
 		menu.add_radio_check_item(SIZE_NAMES[i], MENU_PET + i)
 		menu.set_item_checked(menu.get_item_index(MENU_PET + i), i == _pet_size)
@@ -461,6 +488,12 @@ func _on_menu(id: int) -> void:
 			_text_size = id - MENU_TEXT
 			_save_setting("text_size", _text_size)
 			_apply_sizes()
+		_ when id >= MENU_KIND and id < MENU_KIND + PETS.size():
+			_pet_kind = PETS.keys()[id - MENU_KIND]
+			_save_setting("pet", _pet_kind)
+			_make_pet()
+			_apply_sizes()
+			buddy.flash(Pet.Mood.HAPPY, 1.5)
 		_ when id >= MENU_PET and id < MENU_PET + SIZE_NAMES.size():
 			_pet_size = id - MENU_PET
 			_save_setting("pet_size", _pet_size)
@@ -509,7 +542,7 @@ func _demo() -> void:
 	panel.start_reply()
 	panel.append_reply("Start with the thing that's blocking someone else, then do the deep work while you're fresh. Leave email for the last half hour. Want me to nudge you when it's time to switch?")
 	panel.end_reply()
-	buddy.mood = Buddy.Mood.TALK
+	buddy.mood = Pet.Mood.TALK
 
 
 func _take_shot() -> void:

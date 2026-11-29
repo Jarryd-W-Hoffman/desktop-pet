@@ -1,0 +1,256 @@
+class_name Slime
+extends Pet
+## A jelly blob, drawn procedurally each frame. Its whole body is one outline (a
+## mochi shape: round dome, flat bottom) that squashes, stretches and wobbles. Arms
+## and the little drip on top are bumps pushed out of that same outline, so they
+## melt into the body with no seams. Shapes are worked out facing right, in pixels
+## at pet_scale 1, then mirrored and scaled in `_xf()`.
+
+const W := 64.0 ## half width at rest
+const H := 90.0 ## height at rest
+const N := 96 ## outline points
+const FACE_X := 10.0 ## the face sits a little toward the way it's facing
+const LIGHT := Color("e4fdec")
+const BASE := Color("8be3b0")
+const DEEP := Color("38a987")
+const SHINE := Color(1, 1, 1, 0.92)
+const BLUSH := Color(1.0, 0.42, 0.6, 0.62)
+const MOUTH := Color("6b2240")
+const TONGUE := Color("f27a90")
+
+var _sx := 1.0
+var _sy := 1.0
+var _lean := 0.0 ## shear: positive tips the top forward
+var _hop := 0.0 ## pixels, negative = up
+var _wob := 1.0
+var _bumps: Array = [] ## [angle, length, half-width (radians)]
+var _eyes := "open"
+var _mouth := "smile"
+var _open := 0.0
+var _look := Vector2.ZERO
+
+
+func _init() -> void:
+	super()
+	_body.draw.connect(_draw_slime)
+
+
+func local_bounds() -> Rect2:
+	var k := pet_scale
+	return Rect2(-84 * k, -128 * k, 168 * k, 132 * k)
+
+
+func _head_pos() -> Vector2:
+	return _xf(Vector2(0, -H - 6))
+
+
+func _shadow_radius() -> float:
+	return W * 1.05 * _sx * pet_scale * (1.0 + _hop / 60.0)
+
+
+func _pose(m: Mood) -> void:
+	var b := sin(_t * 2.2) * 0.025
+	_sx = 1.0 - b * 0.8
+	_sy = 1.0 + b
+	_lean = 0.0
+	_hop = 0.0
+	_wob = 1.0
+	_eyes = "open"
+	_mouth = "smile"
+	_look = Vector2.ZERO
+	var talk := false
+	var drip := [-PI / 2 + sin(_t * 1.7) * 0.22, 9.0, 0.3]
+	_bumps = [drip]
+
+	match m:
+		Mood.IDLE, Mood.LISTEN:
+			if _sway > 0.0:
+				_lean = sin(_t * 4.0) * 0.08
+			if m == Mood.LISTEN:
+				_lean += 0.07
+		Mood.WALK:
+			# Little hops: stretched in the air, squashed on the ground.
+			var s := sin(_t * 7.0)
+			if s > 0.0:
+				_hop = -s * 12.0
+				_sy += s * 0.09
+				_sx -= s * 0.06
+			else:
+				_sy += s * 0.1
+				_sx -= s * 0.09
+			_lean = 0.09
+			_wob = 1.8
+		Mood.THINK:
+			_lean = -0.05 + sin(_t * 1.3) * 0.02
+			_look = Vector2(0.4, -1.0)
+			_mouth = "o"
+		Mood.TALK:
+			talk = true
+			_sy += sin(_t * 9.0) * 0.015
+		Mood.SLEEP:
+			# Melts into a puddle and breathes slowly.
+			var s := sin(_t * 1.2)
+			_sy = 0.8 + s * 0.03
+			_sx = 1.13 - s * 0.02
+			_eyes = "closed"
+			_mouth = "sleep"
+			_wob = 0.5
+			drip[1] = 6.0
+		Mood.HELD:
+			_sy = 1.16 + sin(_t * 13.0) * 0.04
+			_sx = 0.88 - sin(_t * 13.0) * 0.03
+			_eyes = "happy"
+			talk = true
+			_wob = 2.5
+		Mood.WAVE:
+			# Pushes a little arm out of its side and waves it.
+			_bumps.append([-0.55 + sin(_t * 10.0) * 0.32, 30.0, 0.34])
+			_lean = 0.04
+			talk = true
+		Mood.HAPPY:
+			var s := absf(sin(_t * 6.5))
+			_hop = -s * 14.0
+			_sy += s * 0.08 - 0.06
+			_sx += 0.05 - s * 0.06
+			_eyes = "happy"
+			talk = true
+			_wob = 1.8
+			_bumps.append([-0.45 + sin(_t * 13.0) * 0.18, 20.0, 0.3])
+			_bumps.append([PI + 0.45 - sin(_t * 13.0) * 0.18, 20.0, 0.3])
+
+	# A landing makes it splat, then jiggle.
+	_sx *= 1.0 + _squash * 0.24
+	_sy *= 1.0 - _squash * 0.26
+	_wob += _squash * 3.5
+	drip[0] += _lean * 1.5
+	if _eyes == "open" and _blink > 0.0:
+		_eyes = "closed"
+	_open = 0.0
+	if talk:
+		_open = clampf(0.55 + 0.6 * sin(_t * 15.0), 0.0, 1.0)
+	if _look == Vector2.ZERO:
+		_look = ((look_at_point - _xf(Vector2(FACE_X, -H * 0.5))) / 120.0).limit_length(1.0)
+		_look.x *= facing
+	_body.queue_redraw()
+
+
+## Rest-shape point (facing right, pixels at scale 1) -> this node's local space.
+func _xf(p: Vector2) -> Vector2:
+	var q := Vector2(p.x * _sx - _lean * p.y, p.y * _sy + _hop)
+	return Vector2(q.x * facing, q.y) * pet_scale
+
+
+## Like _xf, for things lit from the screen's top-left whichever way it faces.
+func _xs(p: Vector2) -> Vector2:
+	return _xf(Vector2(p.x * facing, p.y))
+
+
+## The body outline in rest space.
+func _outline() -> PackedVector2Array:
+	var c := Vector2(0, -H * 0.5)
+	var pts := PackedVector2Array()
+	for i in N:
+		var a := TAU * i / N
+		var u := cos(a)
+		var v := sin(a)
+		# Below the middle it sags into a flat bottom; above it's a slightly narrower dome.
+		var y := pow(v, 0.32) if v > 0.0 else v
+		var p := Vector2(u * W * (1.0 + 0.07 * minf(v, 0.0)), c.y + y * H * 0.5)
+		var d := (p - c).normalized()
+		var top := clampf(-p.y / H, 0.0, 1.0) # the bottom stays planted
+		p += d * (sin(a * 3.0 + _t * 2.3) + 0.5 * sin(a * 5.0 - _t * 3.1)) * _wob * top
+		for bump: Array in _bumps:
+			var off := absf(angle_difference(a, bump[0]))
+			if off < bump[2]:
+				p += d * bump[1] * pow(cos(off / bump[2] * PI * 0.5), 0.7)
+		pts.append(p)
+	return pts
+
+
+func _draw_slime() -> void:
+	var rest := _outline()
+	var pts := PackedVector2Array()
+	for p in rest:
+		pts.append(_xf(p))
+
+	# Jelly shading: a fan from a light spot up and to the left, through a mid
+	# ring, out to edges that get deeper toward the bottom.
+	var lc := Vector2(-0.24 * W * facing, -0.62 * H)
+	var centre := _xf(lc)
+	for i in N:
+		var j := (i + 1) % N
+		var ri := _xf(lc.lerp(rest[i], 0.55))
+		var rj := _xf(lc.lerp(rest[j], 0.55))
+		_body.draw_polygon(PackedVector2Array([centre, ri, rj]), PackedColorArray([LIGHT, BASE, BASE]))
+		_body.draw_polygon(PackedVector2Array([ri, rj, pts[j], pts[i]]), PackedColorArray([BASE, BASE, _edge(rest[j]), _edge(rest[i])]))
+
+	# Shine: a soft streak and a dot on the upper left.
+	_body.draw_colored_polygon(_ellipse(Vector2(-0.47 * W, -0.7 * H), 11.0, 5.5, -0.65, true), SHINE)
+	_body.draw_colored_polygon(_ellipse(Vector2(-0.27 * W, -0.86 * H), 3.2, 3.2, 0.0, true), SHINE)
+
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	_body.draw_polyline(outline, INK, 3.6 * pet_scale, true)
+	_draw_face()
+
+
+func _edge(p: Vector2) -> Color:
+	return BASE.lerp(DEEP, clampf((p.y + H * 0.5) / (H * 0.5), 0.0, 1.0) * 0.85)
+
+
+func _draw_face() -> void:
+	var k := pet_scale
+	var ey := -H * 0.43
+	for side in [-1.0, 1.0]:
+		var e := Vector2(FACE_X + side * 19.0, ey)
+		_body.draw_colored_polygon(_ellipse(e + Vector2(side * 10.5, 13.0), 8.0, 4.5, 0.0), BLUSH)
+		match _eyes:
+			"open":
+				var at := e + _look * 2.6
+				_body.draw_colored_polygon(_ellipse(at, 7.4, 9.4, 0.0), INK)
+				var hl := _xf(at) + Vector2(-2.2, -3.6) * k
+				_body.draw_circle(hl, 3.0 * k, Color.WHITE, true, -1.0, true)
+				_body.draw_circle(_xf(at) + Vector2(2.4, 3.6) * k, 1.4 * k, Color(1, 1, 1, 0.8), true, -1.0, true)
+			"closed":
+				_body.draw_polyline(_arc(e + Vector2(0, -1), 7.0, 0.15, PI - 0.15), INK, 2.8 * k, true)
+			"happy":
+				_body.draw_polyline(_arc(e + Vector2(0, 3), 7.0, PI + 0.2, TAU - 0.2), INK, 2.8 * k, true)
+
+	var m := Vector2(FACE_X, ey + 14.0)
+	if _open > 0.05:
+		var rx := 6.5
+		var ry := 2.0 + 5.5 * _open
+		var mouth := PackedVector2Array()
+		for i in 13:
+			var a := PI * i / 12.0
+			mouth.append(_xf(m + Vector2(-cos(a) * rx, -1 + sin(a) * ry)))
+		_body.draw_colored_polygon(mouth, MOUTH)
+		_body.draw_colored_polygon(_ellipse(m + Vector2(0, ry * 0.55), rx * 0.55, ry * 0.4, 0.0), TONGUE)
+		mouth.append(mouth[0])
+		_body.draw_polyline(mouth, INK, 2.4 * k, true)
+	else:
+		match _mouth:
+			"smile":
+				_body.draw_polyline(_arc(m + Vector2(0, -4), 6.5, 0.45, PI - 0.45), INK, 2.6 * k, true)
+			"sleep":
+				_body.draw_polyline(_arc(m + Vector2(0, -2), 4.0, 0.5, PI - 0.5), INK, 2.4 * k, true)
+			"o":
+				_body.draw_colored_polygon(_ellipse(m + Vector2(2, 0), 3.6, 4.4, 0.0), MOUTH)
+
+
+## Points of an ellipse in rest space, transformed. `lit` = placed in screen space (see _xs).
+func _ellipse(c: Vector2, rx: float, ry: float, rot: float, lit := false) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 20:
+		var a := TAU * i / 20.0
+		var p := c + Vector2(cos(a) * rx, sin(a) * ry).rotated(rot)
+		pts.append(_xs(p) if lit else _xf(p))
+	return pts
+
+
+func _arc(c: Vector2, r: float, from: float, to: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 13:
+		var a := lerpf(from, to, i / 12.0)
+		pts.append(_xf(c + Vector2(cos(a), sin(a)) * r))
+	return pts

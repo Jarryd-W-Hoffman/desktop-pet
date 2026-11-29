@@ -1,7 +1,7 @@
 # Perch
 
-A desktop buddy built in Godot 4.7. Perch is a little vector giraffe that lives on the bottom edge of your
-screen. It wanders around, waves hello, lies down for a nap when you leave it alone, and opens a chat bubble when you click it.
+A desktop buddy built in Godot 4.7. Perch is a little jelly slime that lives on the bottom edge of your
+screen. It hops around, waves hello, melts into a puddle for a nap when you leave it alone, and opens a chat bubble when you click it.
 It talks to a local [Ollama](https://ollama.com) model, so nothing leaves your machine.
 
 | Saying hello | Chatting | Asleep |
@@ -17,54 +17,66 @@ OLLAMA_HOST=127.0.0.1:11436 godot --path .       # or any other Ollama
 
 - **Left-click** Perch to open or close the chat. **Esc** closes it.
 - **Drag** Perch anywhere. Let go and it drops back to the floor.
-- **Right-click** to pick a model, change the giraffe and text size, clear the chat, or quit.
+- **Right-click** to pick a model, change the pet and text size, clear the chat, or quit.
 
 By default Perch picks the smallest local model it finds (fastest replies, least RAM). Your choice is
 saved in `user://perch.cfg`. Thinking models like qwen3.x are called with `think: false` so replies start
 straight away.
 
-## The giraffe
+## The pet
 
-Perch is drawn in one layered SVG, [`art/giraffe.svg`](art/giraffe.svg), traced over the big "Idle" giraffe in
-the concept sheet `art/source/giraffe-vector-sheet.png` (the SVG uses that drawing's coordinates and faces
-left like it does). The look comes from one continuous silhouette: the neck flows into the chest and the
-mane into the back, the near legs blend into the body with only short inner lines, and spots and cel
-shading are clipped to each part with `clipPath`. Each top-level `<g id="…" data-pivot="x,y">` is a moving part.
-`SvgParts.split()` turns every part into its own little SVG, which is rasterised at the current giraffe
-size (so it stays sharp at any scale). `Image.fix_alpha_edges()` then bleeds the edge colours outward, so
-overlapping parts don't show thin dark seams. The parts are then hung on a rig and rotated around their pivots:
+Pets are code, not sprites. [`scripts/pet.gd`](scripts/pet.gd) holds what every pet shares (moods,
+blinking, the landing squash, hearts, the sleepy "z"s, the ground shadow), and each pet is a subclass
+that draws itself and poses for the current mood.
 
 ```mermaid
 flowchart TD
-  root["rig (scaled, mirrored to face left)"] --> legs["4 legs"]
-  root --> body
-  body --> tail["tail (drawn behind body)"]
-  body --> neck
-  neck --> head
-  head --> eyes["eyes_open / eyes_closed / eyes_happy"]
-  head --> mouth["mouth / mouth_open"]
+  Pet["Pet (pet.gd)<br/>moods · flash · land · hearts · z's · shadow"] --> Slime["Slime (slime.gd)"]
+  Pet -.-> More["your next pet"]
+  Main["main.gd PETS list"] -- "load + new()" --> Slime
 ```
+
+The slime is drawn from scratch every frame with `CanvasItem` calls. Its body is one outline: a mochi
+shape with a round dome and a flat, planted bottom. That outline gets squashed, stretched, sheared and
+wobbled. Arms and the drip on top are **bumps pushed out of the same outline**, so they melt into the body
+with no seams:
 
 ```text
-every frame, per mood:
-  idle    breathe, gentle neck and head bob, tail swish, blink or sway now and then
-  walk    diagonal leg pairs swing (sin), body bobs, tail follows
-  listen  curious head tilt          think   head tilts, eyes look up
-  talk    mouth flaps                wave    front leg lifts and waves
-  happy   hops, ^ ^ eyes, hearts     held    legs dangle, tail wags
-  sleep   lies down with legs tucked, head droops, Zzz
-  eyes_open shifts toward the mouse pointer
+for each of 96 points around the body:
+  p = dome on top, flat sag underneath
+  p += wobble(angle, time) * how far up the body it is   # the bottom stays put
+  for each bump (drip, waving arm, happy arms):
+    p += outward * length * cos-shaped falloff near the bump's angle
+  p = squash/stretch, lean, hop, mirror for facing, scale
+fill: triangle fan from a light spot top-left -> mid ring -> edges (deeper toward the bottom)
+then: shine streak + dot, ink outline, face (eyes follow the mouse)
 ```
 
-Edit the SVG in Inkscape or by hand. Keep the group ids and pivots, and don't nest groups inside a part.
-`godot --headless --path . -s tools/render_svg.gd -- art/giraffe.svg out.png 3` renders a preview.
+| mood | slime |
+| --- | --- |
+| idle | breathes, wobbles, sways now and then |
+| walk | little hops: stretched in the air, squashed on landing |
+| think / listen | leans back and looks up / leans in |
+| talk, wave, happy | mouth flaps; an arm pops out and waves; hops with both arms up and hearts |
+| sleep | melts into a puddle, eyes closed, z's |
+| held | stretches and jiggles |
+
+### Adding a pet
+
+1. Make `scripts/<name>.gd` with `extends Pet`, and call `super()` first in `_init()`.
+2. Draw into `_body`, and override `_pose(mood)`, `local_bounds()`, `_head_pos()` and `_shadow_radius()`.
+3. Add it to `PETS` in `scripts/main.gd`. Once there's more than one, the right-click menu offers a choice
+   (saved in `user://perch.cfg`, or `-- --pet=name`).
+
+`tests/run_tests.gd` builds every pet in `PETS`, runs it through every mood, size and facing, and checks
+that it stays inside its bounds.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  subgraph Window["transparent window (X11), sized to giraffe + bubble"]
-    Buddy["Buddy<br/>SVG rig"]
+  subgraph Window["transparent window (X11), sized to pet + bubble"]
+    Buddy["Pet<br/>procedural drawing"]
     Panel["ChatPanel<br/>speech bubble"]
   end
   Main["main.gd<br/>walk · drag · fall · sleep"] --> Window
@@ -76,9 +88,9 @@ flowchart LR
 ```
 
 The window is borderless, always on top and per-pixel transparent. Rather than covering the whole screen,
-it is a window just big enough for the giraffe and the largest bubble, and it physically moves along the
+it is a window just big enough for the pet and the largest bubble, and it physically moves along the
 bottom edge. That keeps compositing cheap.
-**Mouse passthrough** makes everything except the giraffe (and the bubble, when open) click-through:
+**Mouse passthrough** makes everything except the pet (and the bubble, when open) click-through:
 
 ```text
 every frame:
@@ -105,7 +117,7 @@ X11 driver (`display_server/driver.linuxbsd="x11"`). Under a Wayland session thi
 A compositor is needed for transparency (GNOME and KDE both have one).
 
 On a HiDPI screen with GNOME's `xwayland-native-scaling`, X11 apps get raw physical pixels and Godot
-doesn't scale itself. That's why the giraffe and text sizes are menu settings rather than fixed (stored in
+doesn't scale itself. That's why the pet and text sizes are menu settings rather than fixed (stored in
 `user://perch.cfg`; override them with `-- --pet-size=0..2 --text-size=0..2`).
 
 ## Development

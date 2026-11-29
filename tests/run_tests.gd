@@ -14,7 +14,7 @@ func check(cond: bool, what: String) -> void:
 
 func _init() -> void:
 	test_scripts_compile()
-	test_svg_parts()
+	test_pets()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -26,33 +26,38 @@ func _init() -> void:
 
 
 func test_scripts_compile() -> void:
-	for path in ["res://scripts/main.gd", "res://scripts/buddy.gd", "res://scripts/chat_panel.gd", "res://scripts/ollama.gd"]:
+	for path in ["res://scripts/main.gd", "res://scripts/pet.gd", "res://scripts/slime.gd", "res://scripts/chat_panel.gd", "res://scripts/ollama.gd"]:
 		var script: GDScript = load(path)
 		check(script != null and script.can_instantiate(), path + " compiles")
-	var parts := SvgParts.split(FileAccess.get_file_as_string("res://art/giraffe.svg"))
-	var ids := parts.map(func(p: Dictionary) -> String: return p.id)
-	for id in ["body", "neck", "head", "tail", "leg_front", "leg_back", "leg_far_front", "leg_far_back",
-			"eyes_open", "eyes_closed", "eyes_happy", "mouth", "mouth_open"]:
-		check(ids.has(id), "giraffe.svg has part " + id)
-	for p: Dictionary in parts:
-		var img := Image.new()
-		check(img.load_svg_from_string(p.svg, 1.0) == OK and not img.is_invisible(), "part %s renders" % p.id)
-		check(p.pivot != Vector2.ZERO, "part %s has a pivot" % p.id)
 
 
-func test_svg_parts() -> void:
-	var svg := """<?xml version="1.0"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
-  <!-- comment -->
-  <g id="a" data-pivot="1.5, 2"><rect width="2" height="2"/></g>
-  <g id="b" data-pivot="3,4" display="none"><circle r="1"/></g>
-</svg>"""
-	var parts := SvgParts.split(svg)
-	check(parts.size() == 2 and parts[0].id == "a" and parts[1].id == "b", "groups in document order")
-	check(parts[0].pivot == Vector2(1.5, 2) and not parts[0].hidden, "pivot parsed")
-	check(parts[1].hidden and not parts[1].svg.contains("display"), "hidden flag, display stripped")
-	check(parts[0].svg.begins_with("<svg") and parts[0].svg.ends_with("</g></svg>") and not parts[0].svg.contains("circle"), "standalone svg per part")
-	check(SvgParts.split("not svg").is_empty(), "garbage in, nothing out")
+## Every pet builds, poses in every mood, facing either way, at every size, and stays
+## inside the bounds the window uses for clicks and passthrough.
+func test_pets() -> void:
+	var main: GDScript = load("res://scripts/main.gd")
+	var pets: Dictionary = main.get_script_constant_map().PETS
+	check(not pets.is_empty(), "at least one pet")
+	for kind: String in pets:
+		var pet: Pet = (load(pets[kind]) as GDScript).new()
+		check(pet != null, kind + " builds")
+		check(pet._body.get_parent() == pet, kind + " calls super() in _init, so its layers are in the scene")
+		root.add_child(pet)
+		for size in [0.95, 1.15, 1.5]:
+			pet.pet_scale = size
+			var bounds := pet.local_bounds().grow(1.0)
+			for f in [1.0, -1.0]:
+				pet.facing = f
+				for m in Pet.Mood.values():
+					pet.mood = m
+					for step in 12:
+						pet._process(0.07)
+					if pet is Slime:
+						var out := 0
+						for p in (pet as Slime)._outline():
+							if not bounds.has_point((pet as Slime)._xf(p)):
+								out += 1
+						check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
+		pet.free()
 
 
 func test_ndjson() -> void:

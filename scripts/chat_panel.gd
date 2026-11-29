@@ -122,7 +122,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	# Tail pointing down at the giraffe.
+	# Tail pointing down at the pet.
 	var x := size.x * 0.5
 	var y := size.y - 1
 	var f := ui_scale
