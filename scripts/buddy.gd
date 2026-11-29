@@ -7,10 +7,13 @@ extends Node2D
 enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY }
 
 const SVG_PATH := "res://art/giraffe.svg"
-## The SVG faces right; this is the ground point under its body, in SVG units.
-const FOOT := Vector2(106, 250)
+## The ground point under the giraffe's body, in SVG units.
+const FOOT := Vector2(122, 318)
+## Which way the SVG faces: -1 = left. Poses below are written for a right-facing
+## giraffe and mirrored to match.
+const ART_FACING := -1.0
 ## Screen pixels per SVG unit at pet_scale 1.0.
-const UNIT := 0.62
+const UNIT := 0.51
 ## Rig hierarchy: a part moves with its parent. Everything else hangs off the root.
 const PARENTS := {
 	"tail": "body", "neck": "body", "head": "neck",
@@ -97,7 +100,7 @@ func shown_mood() -> Mood:
 ## The area the giraffe covers, in this node's local space (for clicks and passthrough).
 func local_bounds() -> Rect2:
 	var k := UNIT * pet_scale
-	return Rect2(-92 * k, -246 * k, 184 * k, 250 * k)
+	return Rect2(-112 * k, -312 * k, 224 * k, 316 * k)
 
 
 func _rasterise() -> void:
@@ -108,6 +111,9 @@ func _rasterise() -> void:
 		if img.load_svg_from_string(part.svg, k) != OK:
 			push_error("couldn't render giraffe part " + id)
 			continue
+		# Bleed edge colours into the transparent pixels: otherwise filtering mixes in
+		# black and every place two parts overlap shows a thin dark seam.
+		img.fix_alpha_edges()
 		var sprite: Sprite2D = part.sprite
 		sprite.texture = ImageTexture.create_from_image(img)
 		# Texture pixels -> SVG units, with the part's pivot at its node's origin.
@@ -159,10 +165,10 @@ func _pose(m: Mood) -> void:
 				rot.head += 0.1 # curious tilt
 		Mood.WALK:
 			var p := _t * 7.0
-			rot.leg_front = sin(p) * 0.34
-			rot.leg_far_back = sin(p) * 0.34
-			rot.leg_far_front = -sin(p) * 0.34
-			rot.leg_back = -sin(p) * 0.34
+			rot.leg_front = sin(p) * 0.28
+			rot.leg_far_back = sin(p) * 0.32
+			rot.leg_far_front = -sin(p) * 0.32
+			rot.leg_back = -sin(p) * 0.3
 			body_y = -absf(sin(p)) * 2.5
 			rot.neck += sin(p * 2.0) * 0.035
 			rot.tail = sin(p) * 0.3
@@ -174,13 +180,13 @@ func _pose(m: Mood) -> void:
 			talk = true
 			rot.head += sin(_t * 9.0) * 0.04
 		Mood.SLEEP:
-			# Lies down and rests its head on its back, like a real sleeping giraffe.
-			body_y = 44.0
-			leg_drop = 44.0
-			leg_tuck = 0.3
-			rot.neck = -0.95 + sin(_t * 1.2) * 0.02
-			rot.head = 0.55
-			rot.tail = 0.6
+			# Lies down with its legs tucked under and lets its head droop.
+			body_y = 46.0
+			leg_drop = 46.0
+			leg_tuck = 0.18
+			rot.neck = 0.16 + sin(_t * 1.2) * 0.02
+			rot.head = 0.26 + sin(_t * 1.2 + 0.6) * 0.03
+			rot.tail = 0.5
 			eyes = "closed"
 			breathe = sin(_t * 1.2) * 0.025
 		Mood.HELD:
@@ -190,7 +196,7 @@ func _pose(m: Mood) -> void:
 				rot[LEGS[i]] = sin(_t * 7.0 + i * 1.3) * 0.3
 			rot.tail = sin(_t * 12.0) * 0.4
 		Mood.WAVE:
-			rot.leg_front = -2.2 + sin(_t * 11.0) * 0.35
+			rot.leg_front = -1.95 + sin(_t * 11.0) * 0.25
 			rot.head += 0.1
 			talk = true
 		Mood.HAPPY:
@@ -201,12 +207,15 @@ func _pose(m: Mood) -> void:
 			rot.leg_front = -0.5 + sin(_t * 13.0) * 0.2
 			rot.leg_back = 0.4
 
+	if ART_FACING < 0.0:
+		for id: String in rot:
+			rot[id] = -rot[id]
 	if eyes == "open" and _blink > 0.0:
 		eyes = "closed"
 	if look == Vector2.ZERO and _parts.has("head"):
 		var head_pos := to_local(_parts.head.node.global_position)
 		look = (look_at_point - head_pos) / 120.0
-		look.x *= signf(facing) # the rig is mirrored when facing left
+		look.x *= signf(facing) * ART_FACING # rig space is mirrored relative to the screen
 		look = look.limit_length(1.0)
 
 	for id: String in _parts:
@@ -232,7 +241,7 @@ func _pose(m: Mood) -> void:
 
 	var k := UNIT * pet_scale
 	var sq := Vector2(1.0 + _squash * 0.1, 1.0 - _squash * 0.12)
-	_rig.scale = Vector2(k * signf(facing), k) * sq
+	_rig.scale = Vector2(k * signf(facing) * ART_FACING, k) * sq
 	_rig.position = -FOOT * _rig.scale + Vector2(0, hop * k)
 
 
@@ -263,7 +272,7 @@ func _draw_shadow() -> void:
 	var k := UNIT * pet_scale
 	var lying := shown_mood() == Mood.SLEEP
 	_shadow.draw_set_transform(Vector2(0, -2 * k), 0, Vector2(1, 0.16))
-	_shadow.draw_circle(Vector2.ZERO, (70.0 if lying else 58.0) * k, Color(0.1, 0.05, 0.1, 0.16))
+	_shadow.draw_circle(Vector2.ZERO, (86.0 if lying else 74.0) * k, Color(0.3, 0.3, 0.45, 0.28))
 
 
 func _draw_fx() -> void:

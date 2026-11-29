@@ -25,10 +25,14 @@ straight away.
 
 ## The giraffe
 
-Perch is drawn in one layered SVG, [`art/giraffe.svg`](art/giraffe.svg), based on the concept sheet in
-`art/source/giraffe-vector-sheet.png`. Each top-level `<g id="…" data-pivot="x,y">` is a moving part.
+Perch is drawn in one layered SVG, [`art/giraffe.svg`](art/giraffe.svg), traced over the big "Idle" giraffe in
+the concept sheet `art/source/giraffe-vector-sheet.png` (the SVG uses that drawing's coordinates and faces
+left like it does). The look comes from one continuous silhouette: the neck flows into the chest and the
+mane into the back, the near legs blend into the body with only short inner lines, and spots and cel
+shading are clipped to each part with `clipPath`. Each top-level `<g id="…" data-pivot="x,y">` is a moving part.
 `SvgParts.split()` turns every part into its own little SVG, which is rasterised at the current giraffe
-size (so it stays sharp at any scale). The parts are then hung on a rig and rotated around their pivots:
+size (so it stays sharp at any scale). `Image.fix_alpha_edges()` then bleeds the edge colours outward, so
+overlapping parts don't show thin dark seams. The parts are then hung on a rig and rotated around their pivots:
 
 ```mermaid
 flowchart TD
@@ -48,7 +52,7 @@ every frame, per mood:
   listen  curious head tilt          think   head tilts, eyes look up
   talk    mouth flaps                wave    front leg lifts and waves
   happy   hops, ^ ^ eyes, hearts     held    legs dangle, tail wags
-  sleep   lies down, legs tucked, neck folds back over the body, Zzz
+  sleep   lies down with legs tucked, head droops, Zzz
   eyes_open shifts toward the mouse pointer
 ```
 
