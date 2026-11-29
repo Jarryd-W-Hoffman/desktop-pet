@@ -78,9 +78,9 @@
     <defs><radialGradient id="jaw-neck" gradientUnits="userSpaceOnUse" cx="110" cy="142" r="44"><stop offset="0" stop-color="#e69337" stop-opacity="0.9"/><stop offset="0.6" stop-color="#e69337" stop-opacity="0.45"/><stop offset="1" stop-color="#e69337" stop-opacity="0"/></radialGradient>
       <clipPath id="clip-neck"><path d="M71,126 C68,160 65,192 63,222 L96,214 L128,198 C121,193 117,187 117,176 L117,86 L117,72 L82,78 Z"/></clipPath></defs>
     <!-- mane down the back of the neck: gentle waves, lighter core -->
-    <path d="M113,74 C121,76 127,84 127,95 C127,101 124.5,104 125.5,110 C126.5,116 128.5,120 127,127 C126,132 124.5,136 126,142 C127.5,148 128.5,152 127,159 C126,164 125,168 126.5,174 C128,180 128,189 123,196 L116,186 Z"
-          fill="#83492b" stroke="#2e1727" stroke-width="4.2"/>
-    <path d="M118,84 C121,92 122,104 121,116 C122,130 121,146 122,160 C122.5,172 122,180 121,186" fill="none" stroke="#a4643d" stroke-width="3" opacity="0.8"/>
+    <path d="M113,74 C122,76 127.5,86 127,98 C126.5,108 125,114 126,122 C127,132 128,140 126.5,150 C125.5,158 126,166 127.5,174 C128.5,183 127,191 123,196 L116,186 Z"
+          fill="#7d4529" stroke="#2e1727" stroke-width="4.2"/>
+    <path d="M121,84 C124,94 124,106 122.5,118 C123.5,132 124.5,144 123,156 C122.5,168 124,178 122,188" fill="none" stroke="#9e5f3a" stroke-width="3.2" opacity="0.85"/>
     <path d="M71,126 C68,160 65,192 63,222 L96,214 L128,198 C121,193 117,187 117,176 L117,86 L117,72 L82,78 Z" fill="#fac948"/>
     <!-- shade under the jaw and down the throat -->
     <rect x="60" y="96" width="62" height="96" fill="url(#jaw-neck)" clip-path="url(#clip-neck)"/>
@@ -93,30 +93,30 @@
 
   <g id="head" data-pivot="95,128">
     <defs><radialGradient id="jaw-head" gradientUnits="userSpaceOnUse" cx="110" cy="142" r="44"><stop offset="0" stop-color="#e69337" stop-opacity="0.9"/><stop offset="0.6" stop-color="#e69337" stop-opacity="0.45"/><stop offset="1" stop-color="#e69337" stop-opacity="0"/></radialGradient>
-      <radialGradient id="muzzle" gradientUnits="userSpaceOnUse" cx="36" cy="108" r="32"><stop offset="0" stop-color="#feeab4"/><stop offset="0.75" stop-color="#fddc8a"/><stop offset="1" stop-color="#fbd47a"/></radialGradient>
-      <clipPath id="clip-head"><path d="M73,136 C60,138 38,138 26,131 C14,124 8,111 11,99 C13,85 22,70 35,58 C39,53 43,49 48,47 C61,41 81,37 99,43 C111,48 117,62 115,75 C114.5,80 116,84 117,88 L115,93 L115,142 L73,142 Z"/></clipPath></defs>
+      <radialGradient id="muzzle" gradientUnits="userSpaceOnUse" cx="36" cy="108" r="32"><stop offset="0" stop-color="#fee3a0"/><stop offset="0.8" stop-color="#fdda85"/><stop offset="1" stop-color="#fcd57c"/></radialGradient>
+      <clipPath id="clip-head"><path d="M73,136 C60,138 38,138 26,131 C14,124 8,114 9.5,105 C11,94 16,86 26,79 C31,70 39,55 48,47 C61,41 81,37 99,43 C111,48 117,62 115,75 C114.5,80 116,84 117,88 L115,93 L115,142 L73,142 Z"/></clipPath></defs>
     <!-- ears and horns sit behind the skull -->
     <path d="M46,56 C38,44 24,38 14,41 C9,43 10,50 13,56 C18,66 28,73 42,76 Z" fill="#fac948" stroke="#2e1727" stroke-width="5"/>
     <path d="M38,60 C32,52 24,48 19,49 C17,50 17,53 19,57 C22,62 28,66 35,68 Z" fill="#e68a75"/>
-    <path d="M106,56 C118,45 136,40 148,44 C155,46 155,52 152,57 C146,67 130,76 111,76 Z" fill="#fac948" stroke="#2e1727" stroke-width="5"/>
-    <path d="M116,61 C125,53 137,50 144,52 C147,53 147,56 145,59 C140,65 129,69 119,69 Z" fill="#e68a75"/>
-    <path d="M57,48 L58.5,26 L67,26 L71,46 Z" fill="#f0b440" stroke="#2e1727" stroke-width="5"/>
-    <circle cx="61" cy="20" r="10" fill="#955d3c" stroke="#2e1727" stroke-width="5"/>
-    <circle cx="57.5" cy="16.5" r="3" fill="#b47a52"/>
-    <path d="M91,46 L94,28 L102.5,28 L104,46 Z" fill="#f0b440" stroke="#2e1727" stroke-width="5"/>
-    <circle cx="99.5" cy="22" r="10" fill="#955d3c" stroke="#2e1727" stroke-width="5"/>
-    <circle cx="96" cy="18.5" r="3" fill="#b47a52"/>
+    <path d="M106,58 C118,49 136,45 149,49 C156,52 156,58 152,62 C145,71 128,78 111,78 Z" fill="#fac948" stroke="#2e1727" stroke-width="5"/>
+    <path d="M117,63 C126,56 137,53 145,55 C148,56 148,59 146,62 C141,67 130,71 120,71 Z" fill="#e68a75"/>
+    <path d="M57,48 L55,26 L63.5,25 L71,46 Z" fill="#f0b440" stroke="#2e1727" stroke-width="5"/>
+    <circle cx="58" cy="19.5" r="10" fill="#955d3c" stroke="#2e1727" stroke-width="5"/>
+    <circle cx="54.5" cy="16" r="3" fill="#b47a52"/>
+    <path d="M91,46 L96,27 L104.5,28.5 L104,46 Z" fill="#f0b440" stroke="#2e1727" stroke-width="5"/>
+    <circle cx="101.5" cy="21.5" r="10" fill="#955d3c" stroke="#2e1727" stroke-width="5"/>
+    <circle cx="98" cy="18" r="3" fill="#b47a52"/>
     <!-- skull: the fill reaches down into the neck; outlined only where it isn't joined to it -->
-    <path d="M73,136 C60,138 38,138 26,131 C14,124 8,111 11,99 C13,85 22,70 35,58 C39,53 43,49 48,47 C61,41 81,37 99,43 C111,48 117,62 115,75 C114.5,80 116,84 117,88 L115,93 L115,142 L73,142 Z" fill="#fac948"/>
-    <ellipse cx="40" cy="114" rx="30" ry="22" fill="url(#muzzle)" clip-path="url(#clip-head)"/>
+    <path d="M73,136 C60,138 38,138 26,131 C14,124 8,114 9.5,105 C11,94 16,86 26,79 C31,70 39,55 48,47 C61,41 81,37 99,43 C111,48 117,62 115,75 C114.5,80 116,84 117,88 L115,93 L115,142 L73,142 Z" fill="#fac948"/>
+    <ellipse cx="38" cy="115" rx="31" ry="21.5" fill="url(#muzzle)" clip-path="url(#clip-head)"/>
     <path d="M6,118 C18,134 44,140 74,135 L74,148 L6,148 Z" fill="#e69337" opacity="0.45" clip-path="url(#clip-head)"/>
     <rect x="60" y="96" width="62" height="50" fill="url(#jaw-head)" clip-path="url(#clip-head)"/>
-    <ellipse cx="104" cy="121" rx="8" ry="7.5" fill="#905533" clip-path="url(#clip-head)"/>
-    <path d="M73,136 C60,138 38,138 26,131 C14,124 8,111 11,99 C13,85 22,70 35,58 C39,53 43,49 48,47 C61,41 81,37 99,43 C111,48 117,62 115,75 C114.5,80 116,84 117,88"
+    <ellipse cx="104" cy="124" rx="8.5" ry="8" fill="#905533" opacity="0.85" clip-path="url(#clip-head)"/>
+    <path d="M73,136 C60,138 38,138 26,131 C14,124 8,114 9.5,105 C11,94 16,86 26,79 C31,70 39,55 48,47 C61,41 81,37 99,43 C111,48 117,62 115,75 C114.5,80 116,84 117,88"
           fill="none" stroke="#2e1727" stroke-width="5"/>
-    <path d="M72,136.5 C82,135.5 91,133 98,128" fill="none" stroke="#2e1727" stroke-width="5"/>
-    <path d="M25,101.5 L30,105" fill="none" stroke="#2e1727" stroke-width="3.4"/>
-    <path d="M40.5,106 L46,103" fill="none" stroke="#2e1727" stroke-width="3.4"/>
+    <path d="M72,136.5 C80,135.8 87,134.2 93,131" fill="none" stroke="#2e1727" stroke-width="5"/>
+    <path d="M24.5,102.5 L29.5,104.8" fill="none" stroke="#2e1727" stroke-width="3.6"/>
+    <path d="M40.5,105.2 L45.5,103.6" fill="none" stroke="#2e1727" stroke-width="3.6"/>
   </g>
 
   <g id="eyes_open" data-pivot="64,81">
