@@ -187,7 +187,7 @@ func _pose(m: Mood) -> void:
 			leg_tuck = 0.18
 			rot.neck = 0.16 + sin(_t * 1.2) * 0.02
 			rot.head = 0.26 + sin(_t * 1.2 + 0.6) * 0.03
-			rot.tail = 0.5
+			rot.tail = -0.6 # relaxed, hanging down
 			eyes = "closed"
 			breathe = sin(_t * 1.2) * 0.025
 		Mood.HELD:
