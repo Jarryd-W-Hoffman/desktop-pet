@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Perch the giraffe, facing right, standing on y=250.
+
+  Every top-level <g id="..."> is one moving part. Perch renders each group on its own and
+  rotates it around `data-pivot` (in these same coordinates), so:
+    * keep the group ids and pivots, and don't nest <g> inside a part;
+    * parts are drawn in this order (back to front), children after their parent
+      (head is a child of neck; eyes and mouths are children of head);
+    * groups with display="none" are alternate poses (closed eyes, open mouth).
+  Palette follows art/source/giraffe-vector-sheet.png.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="260" viewBox="0 0 220 260"
+     stroke-linejoin="round" stroke-linecap="round">
+
+  <!-- far legs: a shade darker so the near ones read in front -->
+  <g id="leg_far_back" data-pivot="90,190">
+    <path d="M82.5,182 H97.5 L97,242 Q97,250 90,250 Q83,250 83,242 Z" fill="#e9b23c"/>
+    <path d="M83,238 H97 V242 Q97,250 90,250 Q83,250 83,242 Z" fill="#3e2112"/>
+    <path d="M82.5,182 H97.5 L97,242 Q97,250 90,250 Q83,250 83,242 Z" fill="none" stroke="#2e1727" stroke-width="3.5"/>
+  </g>
+  <g id="leg_far_front" data-pivot="122,190">
+    <path d="M114.5,182 H129.5 L129,242 Q129,250 122,250 Q115,250 115,242 Z" fill="#e9b23c"/>
+    <path d="M115,238 H129 V242 Q129,250 122,250 Q115,250 115,242 Z" fill="#3e2112"/>
+    <path d="M114.5,182 H129.5 L129,242 Q129,250 122,250 Q115,250 115,242 Z" fill="none" stroke="#2e1727" stroke-width="3.5"/>
+  </g>
+
+  <g id="tail" data-pivot="66,152">
+    <path d="M67,153 C56,152 49,144 47,131" fill="none" stroke="#2e1727" stroke-width="7"/>
+    <path d="M67,153 C56,152 49,144 47,131" fill="none" stroke="#fccb4a" stroke-width="3"/>
+    <path d="M47,118 C40,124 39,134 45,138 C52,139 56,131 53,123 C52,120 50,118 47,118 Z"
+          fill="#915531" stroke="#2e1727" stroke-width="3"/>
+  </g>
+
+  <g id="leg_back" data-pivot="74,190">
+    <path d="M66.5,182 H81.5 L81,242 Q81,250 74,250 Q67,250 67,242 Z" fill="#fccb4a"/>
+    <ellipse cx="74" cy="214" rx="3.2" ry="4.2" fill="#915531" opacity="0.55"/>
+    <path d="M67,238 H81 V242 Q81,250 74,250 Q67,250 67,242 Z" fill="#4d2815"/>
+    <path d="M66.5,182 H81.5 L81,242 Q81,250 74,250 Q67,250 67,242 Z" fill="none" stroke="#2e1727" stroke-width="3.5"/>
+  </g>
+  <g id="leg_front" data-pivot="138,190">
+    <path d="M130.5,182 H145.5 L145,242 Q145,250 138,250 Q131,250 131,242 Z" fill="#fccb4a"/>
+    <ellipse cx="138" cy="214" rx="3.2" ry="4.2" fill="#915531" opacity="0.55"/>
+    <path d="M131,238 H145 V242 Q145,250 138,250 Q131,250 131,242 Z" fill="#4d2815"/>
+    <path d="M130.5,182 H145.5 L145,242 Q145,250 138,250 Q131,250 131,242 Z" fill="none" stroke="#2e1727" stroke-width="3.5"/>
+  </g>
+
+  <g id="body" data-pivot="106,199">
+    <path d="M62,162 C62,143 78,138 98,138 L128,138 C146,138 153,150 151,168 C149,190 139,199 117,199 L86,199 C68,199 62,189 62,177 Z"
+          fill="#fccb4a" stroke="#2e1727" stroke-width="3.5"/>
+    <!-- belly shade and back highlight -->
+    <path d="M66,184 C74,195 128,197 146,184 C141,195 131,199 117,199 L86,199 C74,199 68,193 66,184 Z" fill="#eab03a"/>
+    <path d="M74,145 C86,141 112,141 128,142" fill="none" stroke="#ffe39a" stroke-width="3" opacity="0.8"/>
+    <ellipse cx="84" cy="158" rx="10" ry="8" transform="rotate(-15 84 158)" fill="#915531"/>
+    <ellipse cx="108" cy="152" rx="9" ry="6.5" transform="rotate(10 108 152)" fill="#915531"/>
+    <ellipse cx="131" cy="160" rx="7.5" ry="7" fill="#915531"/>
+    <ellipse cx="97" cy="178" rx="11" ry="8" transform="rotate(8 97 178)" fill="#915531"/>
+    <ellipse cx="124" cy="181" rx="8" ry="6" transform="rotate(-12 124 181)" fill="#915531"/>
+    <ellipse cx="73" cy="179" rx="5.5" ry="6" fill="#915531"/>
+  </g>
+
+  <g id="neck" data-pivot="142,152">
+    <!-- mane down the back of the neck -->
+    <path d="M132,146 L140,79 C136,76 131,79 132,84 C128,86 127,91 130,95 C126,98 125,103 128,107
+             C124,110 123,115 126,119 C122,122 121,127 124,131 C120,134 120,140 124,143 Z"
+          fill="#915531" stroke="#2e1727" stroke-width="3"/>
+    <path d="M126,152 C128,124 134,100 138,78 L160,80 C158,104 154,128 154,152 Z" fill="#fccb4a"/>
+    <path d="M127.6,139 C129.6,119 134,99 138,78" fill="none" stroke="#2e1727" stroke-width="3.5"/>
+    <path d="M160,80 C158,104 154,128 152.6,150" fill="none" stroke="#2e1727" stroke-width="3.5"/>
+    <ellipse cx="147" cy="99" rx="5" ry="6" fill="#915531"/>
+    <ellipse cx="144" cy="121" rx="6" ry="7" transform="rotate(-8 144 121)" fill="#915531"/>
+  </g>
+
+  <g id="head" data-pivot="148,84">
+    <!-- far ear, horns, near ear sit behind the skull -->
+    <ellipse cx="183" cy="43" rx="13" ry="6.5" transform="rotate(-28 183 43)" fill="#fccb4a" stroke="#2e1727" stroke-width="3"/>
+    <ellipse cx="184" cy="42" rx="7.5" ry="3.2" transform="rotate(-28 184 42)" fill="#e58c6c"/>
+    <path d="M141,32 L139,16" stroke="#2e1727" stroke-width="10"/>
+    <path d="M141,32 L139,16" stroke="#b07a3c" stroke-width="5"/>
+    <circle cx="139" cy="14" r="6" fill="#6b3d1f" stroke="#2e1727" stroke-width="3"/>
+    <path d="M161,32 L163,16" stroke="#2e1727" stroke-width="10"/>
+    <path d="M161,32 L163,16" stroke="#b07a3c" stroke-width="5"/>
+    <circle cx="163" cy="14" r="6" fill="#6b3d1f" stroke="#2e1727" stroke-width="3"/>
+    <ellipse cx="117" cy="45" rx="13" ry="6.5" transform="rotate(28 117 45)" fill="#fccb4a" stroke="#2e1727" stroke-width="3"/>
+    <ellipse cx="116" cy="44" rx="7.5" ry="3.2" transform="rotate(28 116 44)" fill="#e58c6c"/>
+    <!-- skull + muzzle as one silhouette: outlines first, fills on top -->
+    <ellipse cx="150" cy="56" rx="30" ry="26" fill="none" stroke="#2e1727" stroke-width="7"/>
+    <ellipse cx="161" cy="71" rx="21" ry="14" fill="none" stroke="#2e1727" stroke-width="7"/>
+    <ellipse cx="150" cy="56" rx="30" ry="26" fill="#fccb4a"/>
+    <ellipse cx="161" cy="71" rx="21" ry="14" fill="#fbd980"/>
+    <path d="M128,44 C132,34 142,30 150,30" fill="none" stroke="#ffe39a" stroke-width="3" opacity="0.8"/>
+    <ellipse cx="135" cy="66" rx="6" ry="3.5" fill="#f08a78" opacity="0.5"/>
+    <ellipse cx="178" cy="61" rx="4.5" ry="3" fill="#f08a78" opacity="0.5"/>
+    <ellipse cx="161" cy="67" rx="2" ry="1.5" fill="#2e1727"/>
+    <ellipse cx="170" cy="66" rx="2" ry="1.5" fill="#2e1727"/>
+  </g>
+
+  <g id="eyes_open" data-pivot="157,50">
+    <ellipse cx="146" cy="51" rx="4.6" ry="5.8" fill="#2e1727"/>
+    <ellipse cx="167" cy="50" rx="4.6" ry="5.8" fill="#2e1727"/>
+    <circle cx="144.6" cy="48.8" r="1.8" fill="#ffffff"/>
+    <circle cx="165.6" cy="47.8" r="1.8" fill="#ffffff"/>
+  </g>
+  <g id="eyes_closed" data-pivot="157,50" display="none">
+    <path d="M141,50 Q146,55 151,50" fill="none" stroke="#2e1727" stroke-width="2.8"/>
+    <path d="M162,49 Q167,54 172,49" fill="none" stroke="#2e1727" stroke-width="2.8"/>
+  </g>
+
+  <g id="eyes_happy" data-pivot="157,50" display="none">
+    <path d="M141,53 Q146,45 151,53" fill="none" stroke="#2e1727" stroke-width="3"/>
+    <path d="M162,52 Q167,44 172,52" fill="none" stroke="#2e1727" stroke-width="3"/>
+  </g>
+
+  <g id="mouth" data-pivot="164,77">
+    <path d="M157,76 Q164,82 171,75" fill="none" stroke="#2e1727" stroke-width="2.6"/>
+  </g>
+  <g id="mouth_open" data-pivot="164,77" display="none">
+    <path d="M157,75 Q164,87 172,74 Q164,78 157,75 Z" fill="#6b2a2a" stroke="#2e1727" stroke-width="2.4"/>
+    <ellipse cx="164.5" cy="80.5" rx="3.6" ry="2" fill="#f08a78"/>
+  </g>
+</svg>

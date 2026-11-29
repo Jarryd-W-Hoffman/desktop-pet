@@ -14,6 +14,7 @@ func check(cond: bool, what: String) -> void:
 
 func _init() -> void:
 	test_scripts_compile()
+	test_svg_parts()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -28,11 +29,30 @@ func test_scripts_compile() -> void:
 	for path in ["res://scripts/main.gd", "res://scripts/buddy.gd", "res://scripts/chat_panel.gd", "res://scripts/ollama.gd"]:
 		var script: GDScript = load(path)
 		check(script != null and script.can_instantiate(), path + " compiles")
-	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://art/giraffe/frames.json"))
-	check(meta is Dictionary, "frames.json parses")
-	if meta is Dictionary:
-		for name in ["idle", "blink", "sway", "walk1", "walk2", "walk3", "wave", "happy", "typing", "sleep"]:
-			check(meta.has(name) and ResourceLoader.exists("res://art/giraffe/%s.png" % name), "frame " + name)
+	var parts := SvgParts.split(FileAccess.get_file_as_string("res://art/giraffe.svg"))
+	var ids := parts.map(func(p: Dictionary) -> String: return p.id)
+	for id in ["body", "neck", "head", "tail", "leg_front", "leg_back", "leg_far_front", "leg_far_back",
+			"eyes_open", "eyes_closed", "eyes_happy", "mouth", "mouth_open"]:
+		check(ids.has(id), "giraffe.svg has part " + id)
+	for p: Dictionary in parts:
+		var img := Image.new()
+		check(img.load_svg_from_string(p.svg, 1.0) == OK and not img.is_invisible(), "part %s renders" % p.id)
+		check(p.pivot != Vector2.ZERO, "part %s has a pivot" % p.id)
+
+
+func test_svg_parts() -> void:
+	var svg := """<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <!-- comment -->
+  <g id="a" data-pivot="1.5, 2"><rect width="2" height="2"/></g>
+  <g id="b" data-pivot="3,4" display="none"><circle r="1"/></g>
+</svg>"""
+	var parts := SvgParts.split(svg)
+	check(parts.size() == 2 and parts[0].id == "a" and parts[1].id == "b", "groups in document order")
+	check(parts[0].pivot == Vector2(1.5, 2) and not parts[0].hidden, "pivot parsed")
+	check(parts[1].hidden and not parts[1].svg.contains("display"), "hidden flag, display stripped")
+	check(parts[0].svg.begins_with("<svg") and parts[0].svg.ends_with("</g></svg>") and not parts[0].svg.contains("circle"), "standalone svg per part")
+	check(SvgParts.split("not svg").is_empty(), "garbage in, nothing out")
 
 
 func test_ndjson() -> void:

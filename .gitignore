@@ -3,3 +3,4 @@
 /android/
 export_presets.cfg
 __pycache__/
+override.cfg

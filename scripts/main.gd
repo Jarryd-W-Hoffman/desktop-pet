@@ -97,6 +97,8 @@ func _ready() -> void:
 	else:
 		buddy.flash(Buddy.Mood.WAVE, 3.0)
 		say("Hi! Click me to chat.\nRight-click for options.", 5.0)
+	if _args.get("facing", "") == "left":
+		buddy.facing = -1.0
 
 	if _args.has("shot"):
 		_take_shot.call_deferred()

@@ -1,7 +1,7 @@
 # Perch
 
-A desktop buddy built in Godot 4.7. Perch is a little pixel-art giraffe that lives on the bottom edge of your
-screen. It wanders around, waves hello, falls asleep when you leave it alone, and opens a chat bubble when you click it.
+A desktop buddy built in Godot 4.7. Perch is a little vector giraffe that lives on the bottom edge of your
+screen. It wanders around, waves hello, lies down for a nap when you leave it alone, and opens a chat bubble when you click it.
 It talks to a local [Ollama](https://ollama.com) model, so nothing leaves your machine.
 
 | Saying hello | Chatting | Asleep |
@@ -25,30 +25,42 @@ straight away.
 
 ## The giraffe
 
-The poses come from one sprite sheet, `art/source/giraffe-sheet.jpeg`. That's a JPEG with the transparency
-checkerboard baked in, so `tools/extract_sprites.py` cuts each pose out by flood-filling the light grey
-background from the crop edges. Enclosed light areas survive, and specks are dropped. It writes
-`art/giraffe/*.png` and `frames.json` (foot anchor and facing for each frame):
+Perch is drawn in one layered SVG, [`art/giraffe.svg`](art/giraffe.svg), based on the concept sheet in
+`art/source/giraffe-vector-sheet.png`. Each top-level `<g id="…" data-pivot="x,y">` is a moving part.
+`SvgParts.split()` turns every part into its own little SVG, which is rasterised at the current giraffe
+size (so it stays sharp at any scale). The parts are then hung on a rig and rotated around their pivots:
 
-```sh
-python3 tools/extract_sprites.py   # needs Pillow
+```mermaid
+flowchart TD
+  root["rig (scaled, mirrored to face left)"] --> legs["4 legs"]
+  root --> body
+  body --> tail["tail (drawn behind body)"]
+  body --> neck
+  neck --> head
+  head --> eyes["eyes_open / eyes_closed / eyes_happy"]
+  head --> mouth["mouth / mouth_open"]
 ```
 
-| Mood | Frames |
-| --- | --- |
-| idle / listening | `idle`, with an occasional `blink` or `sway` |
-| walking | `walk1 → walk2 → walk3 → walk2`, mirrored to walk left |
-| thinking / replying | `typing` |
-| greeting, opening the chat | `wave` |
-| reply finished, being dragged | `happy` |
-| asleep | `sleep` (never mirrored, so the Zzz reads correctly) |
+```text
+every frame, per mood:
+  idle    breathe, gentle neck and head bob, tail swish, blink or sway now and then
+  walk    diagonal leg pairs swing (sin), body bobs, tail follows
+  listen  curious head tilt          think   head tilts, eyes look up
+  talk    mouth flaps                wave    front leg lifts and waves
+  happy   hops, ^ ^ eyes, hearts     held    legs dangle, tail wags
+  sleep   lies down, legs tucked, neck folds back over the body, Zzz
+  eyes_open shifts toward the mouse pointer
+```
+
+Edit the SVG in Inkscape or by hand. Keep the group ids and pivots, and don't nest groups inside a part.
+`godot --headless --path . -s tools/render_svg.gd -- art/giraffe.svg out.png 3` renders a preview.
 
 ## How it works
 
 ```mermaid
 flowchart LR
   subgraph Window["transparent window (X11), sized to giraffe + bubble"]
-    Buddy["Buddy<br/>sprite frames"]
+    Buddy["Buddy<br/>SVG rig"]
     Panel["ChatPanel<br/>speech bubble"]
   end
   Main["main.gd<br/>walk · drag · fall · sleep"] --> Window
@@ -97,11 +109,13 @@ doesn't scale itself. That's why the giraffe and text sizes are menu settings ra
 ```sh
 godot --headless --path . -s tests/run_tests.gd             # unit tests (NDJSON, model pick, passthrough, ...)
 OLLAMA_HOST=127.0.0.1:11434 godot --headless --path . -s tests/live_chat.gd   # smoke test against real Ollama
-godot --path . -- --demo --shot=docs/images/chat.png --wait=1.5             # README screenshots
+tools/shots.sh                                                              # README screenshots
+tools/shots.sh /tmp/out idle walk:--facing=left sleep                       # one PNG per mood
 ```
 
-Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--no-wander`. Screenshot runs open a real
-window, but they never take keyboard focus.
+Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--facing=left`, `--no-wander`.
+`tools/shots.sh` opens real windows, but it makes them unfocusable (through a temporary `override.cfg`)
+so they can't capture your typing.
 
 ## Ideas for next steps
 
