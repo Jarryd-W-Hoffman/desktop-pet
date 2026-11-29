@@ -143,6 +143,7 @@ func _process(delta: float) -> void:
 ## Sets every part's transform for this frame.
 func _pose(m: Mood) -> void:
 	var rot := {} # id -> radians
+	var shift := {} # id -> extra offset in SVG units
 	var leg_tuck := 1.0
 	var leg_drop := 0.0
 	var body_y := 0.0
@@ -196,7 +197,10 @@ func _pose(m: Mood) -> void:
 				rot[LEGS[i]] = sin(_t * 7.0 + i * 1.3) * 0.3
 			rot.tail = sin(_t * 12.0) * 0.4
 		Mood.WAVE:
-			rot.leg_front = -1.95 + sin(_t * 11.0) * 0.25
+			# Bring the leg to the front of the chest, then lift it, so the hoof
+			# comes up from the shoulder rather than swinging across the body.
+			shift.leg_front = Vector2(34, -8)
+			rot.leg_front = -2.1 + sin(_t * 11.0) * 0.25
 			rot.head += 0.1
 			talk = true
 		Mood.HAPPY:
@@ -210,6 +214,8 @@ func _pose(m: Mood) -> void:
 	if ART_FACING < 0.0:
 		for id: String in rot:
 			rot[id] = -rot[id]
+		for id: String in shift:
+			shift[id].x = -shift[id].x
 	if eyes == "open" and _blink > 0.0:
 		eyes = "closed"
 	if look == Vector2.ZERO and _parts.has("head"):
@@ -222,11 +228,13 @@ func _pose(m: Mood) -> void:
 		var part: Dictionary = _parts[id]
 		var node: Node2D = part.node
 		node.rotation = rot.get(id, 0.0)
-		node.position = part.base
+		node.position = part.base + shift.get(id, Vector2.ZERO)
 	for id: String in LEGS:
 		if _parts.has(id):
 			_parts[id].node.position.y += leg_drop
 			_parts[id].node.scale = Vector2(1.0, leg_tuck)
+			# Tucked legs vanish under the body instead of poking out as stubs.
+			_parts[id].node.visible = leg_tuck > 0.5
 	if _parts.has("body"):
 		_parts.body.node.position.y += body_y
 		_parts.body.node.scale = Vector2(1.0 - breathe * 0.5, 1.0 + breathe)
@@ -257,7 +265,7 @@ func _update_hearts(delta: float) -> void:
 			_heart_timer = 0.18
 			var at := to_local(_parts.head.node.global_position)
 			_hearts.append({
-				"pos": at + Vector2(randf_range(-40, 40), randf_range(-70, -30)) * pet_scale,
+				"pos": at + Vector2(randf_range(-45, 45), randf_range(-125, -85)) * pet_scale,
 				"vel": Vector2(randf_range(-15, 15), randf_range(-60, -35)) * pet_scale,
 				"life": 1.0,
 				"size": randf_range(5.0, 9.0) * pet_scale,
