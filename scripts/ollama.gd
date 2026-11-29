@@ -1,0 +1,143 @@
+class_name Ollama
+extends Node
+## Minimal Ollama client. `list_models()` fetches /api/tags; `chat()` streams
+## /api/chat token by token through `token`, then `finished` or `failed`.
+
+signal models_listed(tags: Array)
+signal token(text: String)
+signal finished
+signal failed(message: String)
+
+var host := "127.0.0.1"
+var port := 11434
+var tls := false
+
+var _client: HTTPClient
+var _pending_body := ""
+var _buffer := PackedByteArray()
+var _sent := false
+var _tags_request: HTTPRequest
+
+
+func _init() -> void:
+	var parts := Conversation.parse_host(OS.get_environment("OLLAMA_HOST"))
+	host = parts[0]
+	port = parts[1]
+	tls = parts[2]
+
+
+func base_url() -> String:
+	return "%s://%s:%d" % ["https" if tls else "http", host, port]
+
+
+func is_busy() -> bool:
+	return _client != null
+
+
+func list_models() -> void:
+	if _tags_request == null:
+		_tags_request = HTTPRequest.new()
+		_tags_request.timeout = 5.0
+		add_child(_tags_request)
+		_tags_request.request_completed.connect(_on_tags)
+	_tags_request.cancel_request()
+	_tags_request.request(base_url() + "/api/tags")
+
+
+func _on_tags(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		models_listed.emit([])
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	models_listed.emit(parsed.get("models", []) if parsed is Dictionary else [])
+
+
+func chat(model: String, history: Array) -> void:
+	cancel()
+	_client = HTTPClient.new()
+	_pending_body = Conversation.body(model, history)
+	_buffer = PackedByteArray()
+	_sent = false
+	var err := _client.connect_to_host(host, port, TLSOptions.client() if tls else null)
+	if err != OK:
+		_fail("Couldn't reach Ollama at %s." % base_url())
+
+
+func cancel() -> void:
+	if _client != null:
+		_client.close()
+		_client = null
+
+
+func _process(_delta: float) -> void:
+	if _client == null:
+		return
+	_client.poll()
+	match _client.get_status():
+		HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_REQUESTING:
+			pass
+		HTTPClient.STATUS_CONNECTED:
+			if not _sent:
+				_sent = true
+				_client.request(HTTPClient.METHOD_POST, "/api/chat", ["Content-Type: application/json"], _pending_body)
+			else:
+				_complete()
+		HTTPClient.STATUS_BODY:
+			if _client.get_response_code() != 200:
+				_read_error()
+				return
+			var chunk := _client.read_response_body_chunk()
+			if chunk.size() > 0:
+				var res := Ndjson.feed(_buffer, chunk)
+				_buffer = res[1]
+				_handle(res[0])
+		HTTPClient.STATUS_DISCONNECTED:
+			if _sent:
+				_complete()
+			else:
+				_fail("Ollama closed the connection.")
+		_:
+			_fail("Couldn't reach Ollama at %s. Is it running?" % base_url())
+
+
+func _handle(objects: Array) -> void:
+	for obj: Dictionary in objects:
+		if obj.has("error"):
+			_fail(str(obj.error))
+			return
+		var piece: String = obj.get("message", {}).get("content", "")
+		if not piece.is_empty():
+			token.emit(piece)
+		if obj.get("done", false):
+			_complete()
+			return
+
+
+func _read_error() -> void:
+	var body := PackedByteArray()
+	while _client != null and _client.get_status() == HTTPClient.STATUS_BODY:
+		_client.poll()
+		var chunk := _client.read_response_body_chunk()
+		if chunk.is_empty():
+			break
+		body.append_array(chunk)
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	var msg := "Ollama returned HTTP %d." % (_client.get_response_code() if _client else 0)
+	if parsed is Dictionary and parsed.has("error"):
+		msg = str(parsed.error)
+	_fail(msg)
+
+
+func _complete() -> void:
+	if _client == null:
+		return
+	_handle(Ndjson.flush(_buffer))
+	if _client == null:
+		return
+	cancel()
+	finished.emit()
+
+
+func _fail(message: String) -> void:
+	cancel()
+	failed.emit(message)

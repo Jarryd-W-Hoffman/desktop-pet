@@ -1,0 +1,462 @@
+extends Node2D
+## Perch's window: a small transparent, borderless, always-on-top window that
+## walks along the bottom of the screen. Only the bird (and the chat bubble,
+## when open) catch the mouse; everything else is click-through.
+##
+## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --mood=sleep|think|talk  --no-wander
+
+const SETTINGS_PATH := "user://perch.cfg"
+const GRAVITY := 2600.0
+const WALK_SPEED := 70.0
+const SLEEP_AFTER := 120.0 ## seconds without interaction
+const DRAG_THRESHOLD := 5.0
+const MENU_CLEAR := 1000
+const MENU_QUIT := 1001
+
+var buddy: Buddy
+var panel: ChatPanel
+var note: PanelContainer
+var note_label: Label
+var menu: PopupMenu
+var ollama: Ollama
+
+var model := ""
+var models: Array = []
+var history: Array = []
+
+var _args := {}
+var _floor_y := 0
+var _usable := Rect2i()
+var _target_x := -1.0
+var _wander_timer := 3.0
+var _idle_time := 0.0
+var _fall_v := 0.0
+var _falling := false
+var _pressed := false
+var _dragging := false
+var _press_mouse := Vector2i.ZERO
+var _press_window := Vector2i.ZERO
+var _wx := 0.0 ## sub-pixel window x while walking
+var _note_timer := 0.0
+var _last_passthrough := PackedVector2Array()
+var _reply_open := false ## streaming a reply right now
+
+
+func _ready() -> void:
+	_args = _parse_args()
+	var win := get_window()
+	win.transparent_bg = true
+	win.title = "Perch"
+
+	ollama = Ollama.new()
+	add_child(ollama)
+	ollama.models_listed.connect(_on_models)
+	ollama.token.connect(_on_token)
+	ollama.finished.connect(_on_finished)
+	ollama.failed.connect(_on_failed)
+
+	buddy = Buddy.new()
+	add_child(buddy)
+
+	panel = ChatPanel.new()
+	panel.visible = false
+	add_child(panel)
+	panel.submitted.connect(_send)
+	panel.close_requested.connect(close_chat)
+	panel.resized.connect(_layout)
+
+	_build_note()
+	_build_menu()
+
+	_layout()
+	_place_on_floor(true)
+	model = _load_setting("model", "")
+	panel.set_model(model)
+	if not _args.has("demo"):
+		ollama.list_models()
+
+	if _args.has("demo"):
+		_demo()
+	elif _args.has("mood"):
+		buddy.mood = {"sleep": Buddy.Mood.SLEEP, "think": Buddy.Mood.THINK, "talk": Buddy.Mood.TALK}.get(_args.mood, Buddy.Mood.IDLE)
+	else:
+		say("Hi! Click me to chat.\nRight-click for options.", 5.0)
+
+	if _args.has("shot"):
+		_take_shot.call_deferred()
+
+
+# --- layout & window -------------------------------------------------------
+
+func _layout() -> void:
+	var size := get_viewport_rect().size
+	buddy.position = Vector2(size.x * 0.5, size.y - 6)
+	var body := _body_rect()
+	if panel.visible:
+		panel.position = Vector2((size.x - panel.size.x) * 0.5, body.position.y - panel.size.y - 4)
+	if note.visible:
+		note.size = note.get_combined_minimum_size()
+		note.position = Vector2((size.x - note.size.x) * 0.5, body.position.y - note.size.y - 2)
+	_update_passthrough()
+
+
+func _body_rect() -> Rect2:
+	var r := buddy.local_bounds()
+	r.position += buddy.position
+	return r
+
+
+func _place_on_floor(center: bool) -> void:
+	var win := get_window()
+	var screen := DisplayServer.window_get_current_screen()
+	_usable = DisplayServer.screen_get_usable_rect(screen)
+	_floor_y = _usable.end.y - win.size.y
+	if center:
+		win.position = Vector2i(_usable.end.x - win.size.x - 80, _floor_y)
+	_wx = win.position.x
+
+
+func _update_passthrough() -> void:
+	var poly: PackedVector2Array
+	if menu != null and menu.visible:
+		poly = PackedVector2Array() # whole window catches the mouse while the menu is open
+	elif panel.visible:
+		poly = Passthrough.panel_and_body(Rect2(panel.position, panel.size + Vector2(0, 16)), _body_rect())
+	else:
+		poly = Passthrough.around(_body_rect())
+	if poly != _last_passthrough:
+		_last_passthrough = poly
+		DisplayServer.window_set_mouse_passthrough(poly)
+
+
+# --- behaviour --------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var win := get_window()
+	var mouse := DisplayServer.mouse_get_position()
+	buddy.look_at_point = Vector2(mouse - win.position) - buddy.position
+
+	if _note_timer > 0.0:
+		_note_timer -= delta
+		if _note_timer <= 0.0:
+			note.visible = false
+			_update_passthrough()
+
+	if _dragging:
+		win.position = _press_window + (mouse - _press_mouse)
+		return
+
+	if _falling:
+		_fall_v += GRAVITY * delta
+		var y := win.position.y + int(_fall_v * delta)
+		if y >= _floor_y:
+			y = _floor_y
+			_falling = false
+			buddy.land()
+			buddy.mood = Buddy.Mood.IDLE
+		win.position = Vector2i(win.position.x, y)
+		return
+
+	_idle_time += delta
+	if panel.visible:
+		_target_x = -1.0
+		if not _reply_open and buddy.mood != Buddy.Mood.TALK:
+			buddy.mood = Buddy.Mood.LISTEN
+		return
+
+	if buddy.mood == Buddy.Mood.SLEEP:
+		return
+	if _idle_time > SLEEP_AFTER and _target_x < 0.0:
+		buddy.mood = Buddy.Mood.SLEEP
+		return
+
+	if _target_x >= 0.0:
+		var dx := _target_x - _wx
+		if absf(dx) < 2.0:
+			_target_x = -1.0
+			buddy.mood = Buddy.Mood.IDLE
+		else:
+			buddy.facing = signf(dx)
+			buddy.mood = Buddy.Mood.WALK
+			_wx += signf(dx) * minf(WALK_SPEED * delta, absf(dx))
+			win.position = Vector2i(int(_wx), _floor_y)
+		return
+
+	if _args.has("no-wander") or _args.has("shot"):
+		return
+	_wander_timer -= delta
+	if _wander_timer <= 0.0:
+		_wander_timer = randf_range(6.0, 16.0)
+		if randf() < 0.6:
+			var span := 500.0
+			var lo := maxf(_usable.position.x, _wx - span)
+			var hi := minf(_usable.end.x - win.size.x, _wx + span)
+			_target_x = randf_range(lo, hi)
+		else:
+			buddy.facing = -buddy.facing
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		var on_body := _body_rect().has_point(mb.position)
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and on_body:
+				_pressed = true
+				_dragging = false
+				_press_mouse = DisplayServer.mouse_get_position()
+				_press_window = get_window().position
+				get_viewport().set_input_as_handled()
+			elif not mb.pressed and _pressed:
+				_pressed = false
+				if _dragging:
+					_dragging = false
+					_drop()
+				else:
+					_on_click()
+				get_viewport().set_input_as_handled()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and on_body:
+			_open_menu(mb.position)
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _pressed and not _dragging:
+		if Vector2(DisplayServer.mouse_get_position() - _press_mouse).length() > DRAG_THRESHOLD:
+			_dragging = true
+			_wake()
+			buddy.mood = Buddy.Mood.HELD
+			_target_x = -1.0
+	elif event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE and panel.visible:
+		close_chat()
+		get_viewport().set_input_as_handled()
+
+
+func _on_click() -> void:
+	var was_asleep := buddy.mood == Buddy.Mood.SLEEP
+	_wake()
+	if was_asleep:
+		say("Oh! Hi there.", 2.5)
+		return
+	if panel.visible:
+		close_chat()
+	else:
+		open_chat()
+
+
+func _drop() -> void:
+	_place_on_floor(false)
+	var win := get_window()
+	var x := clampi(win.position.x, _usable.position.x, _usable.end.x - win.size.x)
+	win.position = Vector2i(x, mini(win.position.y, _floor_y))
+	_wx = x
+	_fall_v = 0.0
+	_falling = win.position.y < _floor_y
+	if not _falling:
+		buddy.land()
+		buddy.mood = Buddy.Mood.IDLE
+
+
+func _wake() -> void:
+	_idle_time = 0.0
+	if buddy.mood == Buddy.Mood.SLEEP:
+		buddy.mood = Buddy.Mood.IDLE
+
+
+func open_chat() -> void:
+	note.visible = false
+	panel.visible = true
+	panel.set_model(model)
+	buddy.facing = 1.0
+	_layout()
+	get_window().grab_focus()
+	panel.focus_input()
+	if model.is_empty():
+		ollama.list_models()
+
+
+func close_chat() -> void:
+	panel.visible = false
+	buddy.mood = Buddy.Mood.IDLE
+	_idle_time = 0.0
+	_layout()
+
+
+func say(text: String, seconds: float) -> void:
+	note_label.text = text
+	note.visible = true
+	_note_timer = seconds
+	_layout()
+
+
+# --- chat -------------------------------------------------------------------
+
+func _send(text: String) -> void:
+	_wake()
+	if ollama.is_busy():
+		return
+	panel.add_user(text)
+	if model.is_empty():
+		panel.show_error("No model yet. Pull one with `ollama pull qwen2.5:3b`, then right-click me.")
+		ollama.list_models()
+		return
+	history.append({"role": "user", "content": text})
+	history.append({"role": "assistant", "content": ""})
+	_reply_open = true
+	panel.start_reply()
+	buddy.mood = Buddy.Mood.THINK
+	ollama.chat(model, history.slice(0, history.size() - 1))
+
+
+func _on_token(piece: String) -> void:
+	history[-1].content += piece
+	buddy.mood = Buddy.Mood.TALK
+	panel.append_reply(piece)
+
+
+func _on_finished() -> void:
+	_reply_open = false
+	panel.end_reply()
+	buddy.mood = Buddy.Mood.LISTEN if panel.visible else Buddy.Mood.IDLE
+	if String(history[-1].content).strip_edges().is_empty():
+		history.resize(history.size() - 2)
+	elif not panel.visible:
+		say("I answered you, click me to read it.", 4.0)
+
+
+func _on_failed(message: String) -> void:
+	_reply_open = false
+	panel.show_error(message)
+	buddy.mood = Buddy.Mood.IDLE
+	if history.size() >= 2 and history[-1].role == "assistant":
+		history.resize(history.size() - 2)
+
+
+func _on_models(tags: Array) -> void:
+	models = Models.chat_models(tags)
+	model = Models.pick(tags, model)
+	panel.set_model(model)
+	_rebuild_menu()
+
+
+# --- menu, note, settings ---------------------------------------------------
+
+func _build_note() -> void:
+	note = PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("fdfcf8")
+	box.set_corner_radius_all(14)
+	box.set_content_margin_all(10)
+	box.shadow_color = Color(0, 0, 0, 0.15)
+	box.shadow_size = 6
+	note.add_theme_stylebox_override("panel", box)
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note_label = Label.new()
+	note_label.add_theme_color_override("font_color", Color("23303a"))
+	note_label.add_theme_font_size_override("font_size", 13)
+	note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_child(note_label)
+	note.visible = false
+	add_child(note)
+
+
+func _build_menu() -> void:
+	menu = PopupMenu.new()
+	add_child(menu)
+	menu.id_pressed.connect(_on_menu)
+	menu.popup_hide.connect(_update_passthrough.call_deferred)
+	_rebuild_menu()
+
+
+func _rebuild_menu() -> void:
+	menu.clear()
+	if models.is_empty():
+		menu.add_item("No models found (refresh)", 999)
+	for i in models.size():
+		var name: String = models[i].name
+		menu.add_radio_check_item(name + ("  ☁" if Models.is_cloud(models[i]) else ""), i)
+		menu.set_item_checked(menu.get_item_index(i), name == model)
+	menu.add_separator()
+	menu.add_item("Clear chat", MENU_CLEAR)
+	menu.add_item("Quit Perch", MENU_QUIT)
+
+
+func _open_menu(at: Vector2) -> void:
+	_wake()
+	ollama.list_models()
+	_rebuild_menu()
+	menu.reset_size()
+	var size := get_viewport_rect().size
+	var pos := at - Vector2(0, menu.size.y)
+	pos.x = clampf(pos.x, 0, size.x - menu.size.x)
+	pos.y = clampf(pos.y, 0, size.y - menu.size.y)
+	menu.position = Vector2i(pos)
+	menu.popup()
+	_update_passthrough()
+
+
+func _on_menu(id: int) -> void:
+	match id:
+		MENU_QUIT:
+			get_tree().quit()
+		MENU_CLEAR:
+			ollama.cancel()
+			_reply_open = false
+			history.clear()
+			panel.clear()
+		999:
+			ollama.list_models()
+		_:
+			if id >= 0 and id < models.size():
+				model = models[id].name
+				_save_setting("model", model)
+				panel.set_model(model)
+				say("Switched to %s." % model, 2.5)
+	_update_passthrough.call_deferred()
+
+
+func _load_setting(key: String, fallback: Variant) -> Variant:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return fallback
+	return cfg.get_value("perch", key, fallback)
+
+
+func _save_setting(key: String, value: Variant) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("perch", key, value)
+	cfg.save(SETTINGS_PATH)
+
+
+# --- debug ------------------------------------------------------------------
+
+func _parse_args() -> Dictionary:
+	var out := {}
+	for a in OS.get_cmdline_user_args():
+		var s := a.trim_prefix("--")
+		var eq := s.find("=")
+		if eq == -1:
+			out[s] = true
+		else:
+			out[s.substr(0, eq)] = s.substr(eq + 1)
+	return out
+
+
+func _demo() -> void:
+	model = "qwen2.5:3b"
+	open_chat()
+	panel.add_user("I've got three hours this arvo. What should I tackle first?")
+	panel.start_reply()
+	panel.append_reply("Start with the thing that's blocking someone else, then do the deep work while you're fresh. Leave email for the last half hour. Want me to nudge you when it's time to switch?")
+	panel.end_reply()
+	buddy.mood = Buddy.Mood.TALK
+
+
+func _take_shot() -> void:
+	await get_tree().create_timer(float(_args.get("wait", "1.0"))).timeout
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var path: String = _args.shot
+	if not path.is_absolute_path():
+		path = ProjectSettings.globalize_path("res://").path_join(path)
+	img.save_png(path)
+	print("saved ", path)
+	get_tree().quit()

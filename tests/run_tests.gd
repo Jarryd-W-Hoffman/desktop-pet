@@ -1,0 +1,92 @@
+extends SceneTree
+## Headless tests: godot --headless --path . -s tests/run_tests.gd
+
+var checks := 0
+var failures := 0
+
+
+func check(cond: bool, what: String) -> void:
+	checks += 1
+	if not cond:
+		failures += 1
+		printerr("FAIL: ", what)
+
+
+func _init() -> void:
+	test_ndjson()
+	test_models()
+	test_conversation()
+	test_passthrough()
+	print("%d checks, %d failed" % [checks, failures])
+	if failures == 0:
+		print("ALL TESTS PASSED")
+	quit(1 if failures > 0 else 0)
+
+
+func test_ndjson() -> void:
+	var a := '{"message":{"content":"Hel"}}\n{"message":{"content":"lo'.to_utf8_buffer()
+	var res := Ndjson.feed(PackedByteArray(), a)
+	check(res[0].size() == 1 and res[0][0].message.content == "Hel", "first full line parsed")
+	res = Ndjson.feed(res[1], '"}}\n\n'.to_utf8_buffer())
+	check(res[0].size() == 1 and res[0][0].message.content == "lo", "line split across chunks")
+	check(res[1].is_empty(), "nothing left over")
+
+	# A multibyte character split mid-sequence must survive.
+	var bytes := '{"message":{"content":"café 🐦"}}\n'.to_utf8_buffer()
+	var cut := bytes.size() - 6
+	res = Ndjson.feed(PackedByteArray(), bytes.slice(0, cut))
+	check(res[0].is_empty(), "no line until newline")
+	res = Ndjson.feed(res[1], bytes.slice(cut))
+	check(res[0][0].message.content == "café 🐦", "utf-8 split across chunks")
+
+	check(Ndjson.flush('{"done":true}'.to_utf8_buffer())[0].done == true, "flush trailing line")
+	check(Ndjson.flush("not json".to_utf8_buffer()).is_empty(), "garbage skipped")
+	check(Ndjson.feed(PackedByteArray(), "[1,2]\n".to_utf8_buffer())[0].is_empty(), "non-object skipped")
+
+
+func test_models() -> void:
+	var tags := [
+		{"name": "qwen3.5:latest", "size": 6_000_000_000, "capabilities": ["completion", "thinking"]},
+		{"name": "kimi-k2.7-code:cloud", "size": 388, "capabilities": ["completion"]},
+		{"name": "nomic-embed-text:latest", "size": 200_000_000, "capabilities": ["embedding"]},
+		{"name": "qwen2.5:1.5b", "size": 900_000_000},
+	]
+	check(Models.chat_models(tags).size() == 3, "embedding model dropped")
+	check(Models.pick(tags, "") == "qwen2.5:1.5b", "smallest local model by default")
+	check(Models.pick(tags, "qwen3.5:latest") == "qwen3.5:latest", "saved model kept")
+	check(Models.pick(tags, "gone:7b") == "qwen2.5:1.5b", "missing saved model falls back")
+	check(Models.pick([tags[1]], "") == "kimi-k2.7-code:cloud", "cloud only as last resort")
+	check(Models.pick([], "x") == "", "nothing installed")
+
+
+func test_conversation() -> void:
+	check(Conversation.parse_host("") == ["127.0.0.1", 11434, false], "default host")
+	check(Conversation.parse_host("0.0.0.0:11437") == ["127.0.0.1", 11437, false], "OLLAMA_HOST bind address")
+	check(Conversation.parse_host("http://box.lan:9000/") == ["box.lan", 9000, false], "http url")
+	check(Conversation.parse_host("https://ollama.example") == ["ollama.example", 443, true], "https default port")
+
+	var hist: Array = []
+	for i in 10:
+		hist.append({"role": "user", "content": "q%d" % i})
+		hist.append({"role": "assistant", "content": "a%d" % i})
+	var t := Conversation.trim(hist, 5)
+	check(t.size() == 4 and t[0].role == "user" and t[0].content == "q8", "trim never starts on assistant")
+
+	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "hi"}]))
+	check(body.model == "m" and body.stream == true and body.think == false, "body flags")
+	check(body.messages[0].role == "system" and body.messages[1].content == "hi", "system prompt first")
+
+
+func test_passthrough() -> void:
+	var body := Rect2(140, 350, 100, 110)
+	var oct := Passthrough.around(body)
+	check(oct.size() == 8, "octagon")
+	check(Geometry2D.is_point_in_polygon(body.get_center(), oct), "centre inside")
+	check(not Geometry2D.is_point_in_polygon(body.position + Vector2(1, 1), oct), "corner click-through")
+
+	var panel := Rect2(20, 40, 340, 300)
+	var shape := Passthrough.panel_and_body(panel, body)
+	check(Geometry2D.is_point_in_polygon(Vector2(30, 50), shape), "panel corner inside")
+	check(Geometry2D.is_point_in_polygon(body.get_center(), shape), "body inside")
+	check(not Geometry2D.is_point_in_polygon(Vector2(30, 420), shape), "beside the body is click-through")
+	check(Geometry2D.triangulate_polygon(shape).size() > 0, "outline is a simple polygon")
