@@ -1,8 +1,8 @@
 # The window
 
-Perch looks like Mochi is sitting on your desktop, but it's an ordinary window: small, borderless, transparent, always on top, and click-through everywhere except Mochi. This page explains how, and the Linux details that make it work.
+Desktop Pet looks like Mochi is sitting on your desktop, but it's an ordinary window: small, borderless, transparent, always on top, and click-through everywhere except Mochi. This page explains how, and the Linux details that make it work.
 
-![The Perch window with debug outlines: the dashed window edge, the click area in green, the orange shape that catches the mouse and the red cross at Mochi's feet; with the chat open, the bubble joins the shape.](../images/hitbox.png)
+![The Desktop Pet window with debug outlines: the dashed window edge, the click area in green, the orange shape that catches the mouse and the red cross at Mochi's feet; with the chat open, the bubble joins the shape.](../images/hitbox.png)
 
 ## How it works
 
@@ -34,7 +34,7 @@ Transparency needs a **compositor**. GNOME and KDE always have one; on a bare wi
 
 ## Click-through
 
-A transparent window still catches every click inside it, which would make a dead zone on your screen. So Perch tells the X server which part of the window should catch the mouse; clicks anywhere else go straight through to the window underneath.
+A transparent window still catches every click inside it, which would make a dead zone on your screen. So Desktop Pet tells the X server which part of the window should catch the mouse; clicks anywhere else go straight through to the window underneath.
 
 ```text
 _update_passthrough():
@@ -56,7 +56,7 @@ The bubble shape is one outline that never crosses itself: the bubble's rectangl
 
 ## Following Mochi
 
-Perch keeps track of where Mochi's **feet** are on the screen, and moves the window to match:
+Desktop Pet keeps track of where Mochi's **feet** are on the screen, and moves the window to match:
 
 ```text
 _place_pet(window x, feet y):
@@ -81,21 +81,21 @@ Wayland, by design, doesn't let an app:
 - keep a window on top of others,
 - or move a window by itself.
 
-A desktop pet needs all three. So Perch uses Godot's **X11** driver, and on a Wayland session it runs through **XWayland**, which GNOME and KDE both provide. It's automatic; there's nothing to set.
+A desktop pet needs all three. So Desktop Pet uses Godot's **X11** driver, and on a Wayland session it runs through **XWayland**, which GNOME and KDE both provide. It's automatic; there's nothing to set.
 
 To check that it's working:
 
 ```bash
-xwininfo -root -tree | grep Perch     # Perch's window, its size and position
+xwininfo -root -tree | grep "Desktop Pet"     # its window, its size and position
 ```
 
 ## High-resolution screens
 
-On GNOME with `xwayland-native-scaling` (the default on high-resolution screens), X11 apps are drawn at the screen's real pixel size, not scaled up. A 3456×2304 laptop screen at 1.25× scale shows Perch at 1×, so it looks small. That's why the pet and text sizes are settings, and why even **Small** is bigger than 1×: see [Settings](06-settings.md#sizes).
+On GNOME with `xwayland-native-scaling` (the default on high-resolution screens), X11 apps are drawn at the screen's real pixel size, not scaled up. A 3456×2304 laptop screen at 1.25× scale shows Desktop Pet at 1×, so it looks small. That's why the pet and text sizes are settings, and why even **Small** is bigger than 1×: see [Settings](06-settings.md#sizes).
 
 ## Keyboard focus
 
-Opening the chat gives Perch the keyboard, so you can type straight away. Like any new window, it may also take the keyboard when it first starts, so start it before you begin typing elsewhere. (The screenshot tool makes its windows unfocusable for exactly this reason.)
+Opening the chat gives Desktop Pet the keyboard, so you can type straight away. Like any new window, it may also take the keyboard when it first starts, so start it before you begin typing elsewhere. (The screenshot tool makes its windows unfocusable for exactly this reason.)
 
 ## Tips
 

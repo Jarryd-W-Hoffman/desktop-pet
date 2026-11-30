@@ -129,7 +129,7 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(x - 11 * f, y), Vector2(x + 11 * f, y), Vector2(x + 2 * f, y + 14 * f)]), BG)
 
 
-var _pet_name := "Perch"
+var _pet_name := "Pet"
 var _model := ""
 
 

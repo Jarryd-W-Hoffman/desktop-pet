@@ -1,4 +1,4 @@
-<h1 align="center">🫧 Perch</h1>
+<h1 align="center">🫧 Desktop Pet</h1>
 
 <p align="center">
     <strong>A desktop pet that lives on the bottom of your screen and chats through a local AI model.</strong><br>
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-    <a href="#why-perch">Why Perch?</a> ·
+    <a href="#why-desktop-pet">Why Desktop Pet?</a> ·
     <a href="#features">Features</a> ·
     <a href="#user-manual">User manual</a> ·
     <a href="#controls">Controls</a> ·
@@ -31,16 +31,16 @@
 
 ---
 
-## Why Perch?
+## Why Desktop Pet?
 
-- **A companion, not a window.** Perch has no window frame and no title bar. Mochi sits on the bottom edge of your screen, on top of everything, and the rest of the screen stays clickable.
+- **A companion, not a window.** Desktop Pet has no window frame and no title bar. Mochi sits on the bottom edge of your screen, on top of everything, and the rest of the screen stays clickable.
 - **Private by default.** Mochi talks to [Ollama](https://ollama.com) on your own machine. Your questions and its answers never leave it.
 - **Alive, not animated.** Mochi isn't a sprite sheet. It's drawn from scratch every frame, so it can squash, stretch, wobble and react to exactly how you handle it.
 - **Built to grow.** Every pet shares one small base class. Mochi is the first; adding another means writing one script that draws it.
 
 ## Features
 
-> 📖 **New to Perch?** The [user manual](docs/manual/README.md) covers everything step by step, with diagrams of how each part works.
+> 📖 **New to Desktop Pet?** The [user manual](docs/manual/README.md) covers everything step by step, with diagrams of how each part works.
 
 ### 🫧 Meet Mochi
 
@@ -87,10 +87,10 @@ Mochi is made of jelly, and it acts like it.
 
 - **Right-click** Mochi for the menu: choose the AI model, the pet size and the text size, clear the chat, or quit.
 - **Sizes** for high-resolution screens: small, medium and large, for both the pet and the chat text.
-- **Remembers** your choices in `user://perch.cfg`.
+- **Remembers** your choices in `user://settings.cfg`.
 
 <p align="center">
-    <img src="docs/images/menu.png" alt="The right-click menu: the installed model qwen2.5:3b, Pet size (Small, Medium, Large), Text size (Small, Medium, Large), Clear chat and Quit Perch." width="30%">
+    <img src="docs/images/menu.png" alt="The right-click menu: the installed model qwen2.5:3b, Pet size (Small, Medium, Large), Text size (Small, Medium, Large), Clear chat and Quit Desktop Pet." width="30%">
     <img src="docs/images/sizes.png" alt="Mochi at the three pet sizes: small, medium and large." width="62%">
 </p>
 
@@ -135,15 +135,15 @@ The features above are the short version. The **[user manual](docs/manual/README
 ### Run
 
 ```bash
-git clone git@github.com:Jarryd-W-Hoffman/desktop-pet.git perch
-cd perch
+git clone git@github.com:Jarryd-W-Hoffman/desktop-pet.git
+cd desktop-pet
 godot --path .                                   # Ollama on 127.0.0.1:11434
 OLLAMA_HOST=127.0.0.1:11436 godot --path .       # or any other Ollama
 ```
 
 Mochi appears at the bottom right of your screen, waves, and says hello. Click it to chat.
 
-By default Perch picks the **smallest** local model it finds (fastest replies, least memory). Choose another from the right-click menu; your choice is remembered. Thinking models like qwen3 are called with `think: false`, so answers start straight away.
+By default Desktop Pet picks the **smallest** local model it finds (fastest replies, least memory). Choose another from the right-click menu; your choice is remembered. Thinking models like qwen3 are called with `think: false`, so answers start straight away.
 
 ## How it works
 
@@ -162,10 +162,10 @@ flowchart LR
     Ollama <--> Server[("Ollama /api/chat")]
 ```
 
-Perch is a small, borderless, transparent window that's always on top. Rather than covering the whole screen, it's just big enough for Mochi and its chat bubble, and it moves along the bottom of the screen. Everything outside Mochi (and the bubble, when it's open) is **click-through**, so it never gets in your way:
+Desktop Pet is a small, borderless, transparent window that's always on top. Rather than covering the whole screen, it's just big enough for Mochi and its chat bubble, and it moves along the bottom of the screen. Everything outside Mochi (and the bubble, when it's open) is **click-through**, so it never gets in your way:
 
 <p align="center">
-    <img src="docs/images/hitbox.png" alt="The Perch window shown with debug outlines: the dashed window edge, Mochi's click area in green and the orange shape that catches the mouse; with the chat open, the bubble joins it. Everything else in the window is click-through." width="600">
+    <img src="docs/images/hitbox.png" alt="The Desktop Pet window shown with debug outlines: the dashed window edge, Mochi's click area in green and the orange shape that catches the mouse; with the chat open, the bubble joins it. Everything else in the window is click-through." width="600">
 </p>
 
 ```text
@@ -197,17 +197,17 @@ drag spring    (while you hold it)  where Mochi's weight is, relative to your po
 
 ## Your settings on disk
 
-Perch keeps your choices in Godot's user folder, `~/.local/share/godot/app_userdata/Perch/perch.cfg`:
+Desktop Pet keeps your choices in Godot's user folder, `~/.local/share/godot/app_userdata/Desktop Pet/settings.cfg`:
 
 ```ini
-[perch]
+[settings]
 model="qwen2.5:3b"   ; the model you chose (if it's gone, the smallest one is used)
 pet_size=1           ; 0 small · 1 medium · 2 large
 text_size=1
 pet="Slime"          ; which pet, once there's a choice
 ```
 
-Chats aren't saved: closing Perch forgets the conversation.
+Chats aren't saved: closing Desktop Pet forgets the conversation.
 
 ## How it's built
 
@@ -223,7 +223,7 @@ Chats aren't saved: closing Perch forgets the conversation.
 The code keeps **pure logic** (streaming, model choice, click shapes, conversation trimming) in small static classes in `scripts/core/`, so it can be tested without a window. `main.gd` handles the window and behaviour, `pet.gd` and `slime.gd` the pet, `chat_panel.gd` the bubble and `ollama.gd` the network.
 
 ```text
-perch/
+desktop-pet/
 ├── project.godot          ← window flags, X11 driver, 30 fps cap
 ├── main.tscn
 ├── art/icon.svg
@@ -245,13 +245,13 @@ perch/
 
 ### Why Godot?
 
-Honestly, a game engine isn't the obvious choice for a desktop assistant. Perch started as a question ("could Godot do a character that's always on screen?") and the answer turned out to be yes, with some caveats.
+Honestly, a game engine isn't the obvious choice for a desktop assistant. Desktop Pet started as a question ("could Godot do a character that's always on screen?") and the answer turned out to be yes, with some caveats.
 
 **What you'd normally reach for:** Electron or Tauri with a transparent window and a canvas, or a native toolkit. They have more guides for desktop features like tray icons, notifications and global shortcuts.
 
 **The trade-offs:**
 
-- **Wayland:** Wayland doesn't let apps place their own windows or keep them on top, so Perch runs through XWayland. It works on GNOME and KDE, but it's not native Wayland.
+- **Wayland:** Wayland doesn't let apps place their own windows or keep them on top, so Desktop Pet runs through XWayland. It works on GNOME and KDE, but it's not native Wayland.
 - **High-resolution screens:** on GNOME with native XWayland scaling, Godot draws at raw pixel size. That's why the pet and text sizes are settings.
 - **Desktop features:** Godot has no built-in tray icon or global shortcuts on Linux; they'd need extra work.
 

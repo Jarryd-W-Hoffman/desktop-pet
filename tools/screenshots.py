@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Regenerates every README and manual screenshot from real runs of Perch.
+"""Regenerates every README and manual screenshot from real runs of Desktop Pet.
 
     python3 tools/screenshots.py            # all of them
     python3 tools/screenshots.py moods drop # just some
 
-Each shot opens a real (unfocusable) Perch window with debug flags, saves what it
-draws, and quits. Perch's window is transparent, so shots are composited onto a soft
+Each shot opens a real (unfocusable) Desktop Pet window with debug flags, saves what it
+draws, and quits. The app's window is transparent, so shots are composited onto a soft
 "desktop" background, and sequences use one crop for every frame so motion lines up.
 Needs Pillow and the Godot binary ($GODOT, default ~/Downloads/Godot_v4.7.2-...).
 Set OLLAMA_HOST to the Ollama you want listed in the menu shot.
@@ -30,7 +30,7 @@ MUTED = (96, 98, 122)
 
 
 def shot(*args: str, wait: float = 1.2) -> Image.Image:
-    """Runs Perch with `args`, returns the window as RGBA."""
+    """Runs Desktop Pet with `args`, returns the window as RGBA."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "shot.png"
         # Fixed sizes, so your own saved settings don't change the pictures.

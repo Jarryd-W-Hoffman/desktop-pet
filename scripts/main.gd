@@ -1,5 +1,5 @@
 extends Node2D
-## Perch's window: a transparent, borderless, always-on-top window that walks
+## Desktop Pet's window: a transparent, borderless, always-on-top window that walks
 ## along the bottom of the screen. Only the pet (and the chat bubble, when
 ## open) catch the mouse; everything else is click-through.
 ##
@@ -9,7 +9,10 @@ extends Node2D
 ##   --menu (open the right-click menu)  --press[=s] (press and hold it)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
-const SETTINGS_PATH := "user://perch.cfg"
+const SETTINGS_PATH := "user://settings.cfg"
+const SETTINGS_SECTION := "settings"
+## Where settings lived when the app was called Perch; copied over once.
+const OLD_SETTINGS := ["Perch", "perch.cfg", "perch"]
 const GRAVITY := 2600.0
 const WALK_SPEED := 70.0
 const SLEEP_AFTER := 120.0 ## seconds without interaction
@@ -65,9 +68,10 @@ var _pet_kind := ""
 
 func _ready() -> void:
 	_args = _parse_args()
+	_migrate_settings()
 	var win := get_window()
 	win.transparent_bg = true
-	win.title = "Perch"
+	win.title = "Desktop Pet"
 
 	ollama = Ollama.new()
 	add_child(ollama)
@@ -549,7 +553,7 @@ func _rebuild_menu() -> void:
 		menu.set_item_checked(menu.get_item_index(MENU_TEXT + i), i == _text_size)
 	menu.add_separator()
 	menu.add_item("Clear chat", MENU_CLEAR)
-	menu.add_item("Quit Perch", MENU_QUIT)
+	menu.add_item("Quit Desktop Pet", MENU_QUIT)
 
 
 func _open_menu(at: Vector2) -> void:
@@ -606,17 +610,31 @@ func _on_menu(id: int) -> void:
 	_update_passthrough.call_deferred()
 
 
+## Copies the settings saved under the app's old name (Perch), if there are no new ones yet.
+func _migrate_settings() -> void:
+	if FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var old_path := OS.get_user_data_dir().get_base_dir().path_join(OLD_SETTINGS[0]).path_join(OLD_SETTINGS[1])
+	var old := ConfigFile.new()
+	if old.load(old_path) != OK or not old.has_section(OLD_SETTINGS[2]):
+		return
+	var cfg := ConfigFile.new()
+	for key in old.get_section_keys(OLD_SETTINGS[2]):
+		cfg.set_value(SETTINGS_SECTION, key, old.get_value(OLD_SETTINGS[2], key))
+	cfg.save(SETTINGS_PATH)
+
+
 func _load_setting(key: String, fallback: Variant) -> Variant:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		return fallback
-	return cfg.get_value("perch", key, fallback)
+	return cfg.get_value(SETTINGS_SECTION, key, fallback)
 
 
 func _save_setting(key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
-	cfg.set_value("perch", key, value)
+	cfg.set_value(SETTINGS_SECTION, key, value)
 	cfg.save(SETTINGS_PATH)
 
 

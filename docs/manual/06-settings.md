@@ -1,8 +1,8 @@
 # Settings
 
-Perch has no settings window. Everything is in the **right-click menu** on Mochi, and your choices are saved as you make them.
+Desktop Pet has no settings window. Everything is in the **right-click menu** on Mochi, and your choices are saved as you make them.
 
-![The right-click menu above Mochi: the model qwen2.5:3b, Pet size, Text size, Clear chat and Quit Perch.](../images/menu.png)
+![The right-click menu above Mochi: the model qwen2.5:3b, Pet size, Text size, Clear chat and Quit Desktop Pet.](../images/menu.png)
 
 ## How it works
 
@@ -11,7 +11,7 @@ flowchart LR
     Right(["right-click Mochi"]) --> Ask["ask Ollama for its models<br/>GET /api/tags"]
     Ask --> Build["rebuild the menu"]
     Build --> Pick(["you pick an item"])
-    Pick --> Save["save to perch.cfg"]
+    Pick --> Save["save to settings.cfg"]
     Save --> Apply["apply it now<br/>resize window, switch model…"]
 ```
 
@@ -25,7 +25,7 @@ flowchart LR
 | **Pet size** | **Small**, **Medium** or **Large** |
 | **Text size** | **Small**, **Medium** or **Large**: the chat bubble, notes and this menu |
 | **Clear chat** | forgets the conversation (and stops an answer that's still coming) |
-| **Quit Perch** | closes Perch |
+| **Quit Desktop Pet** | closes Desktop Pet |
 
 The menu asks Ollama for its models every time it opens, so a model you've just pulled shows up straight away.
 
@@ -39,7 +39,7 @@ chat_models(all):
   skip models whose capabilities are listed but don't include "completion"
 ```
 
-When Perch starts (or the model you chose has gone), it picks one for you:
+When Desktop Pet starts (or the model you chose has gone), it picks one for you:
 
 ```text
 pick(models, saved):
@@ -56,7 +56,7 @@ pick(models, saved):
 | Pet size | 0.95× | 1.15× | 1.5× |
 | Text size | 1.2× | 1.5× | 1.9× |
 
-Even "Small" is bigger than 1×, because on high-resolution Linux screens Perch is usually drawn at raw pixel size (see [The window](07-the-window.md#high-resolution-screens)).
+Even "Small" is bigger than 1×, because on high-resolution Linux screens Desktop Pet is usually drawn at raw pixel size (see [The window](07-the-window.md#high-resolution-screens)).
 
 ![Mochi at the three pet sizes.](../images/sizes.png)
 
@@ -74,11 +74,11 @@ apply sizes:
 Settings are saved in Godot's user folder for the app:
 
 ```text
-~/.local/share/godot/app_userdata/Perch/perch.cfg
+~/.local/share/godot/app_userdata/Desktop Pet/settings.cfg
 ```
 
 ```ini
-[perch]
+[settings]
 model="qwen2.5:3b"
 pet_size=1
 text_size=1

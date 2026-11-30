@@ -21,7 +21,7 @@ flowchart TD
     Soft --> Idle
 ```
 
-Pressing, dragging and falling all run at **60 fps**. The rest of the time Perch runs at 30 fps to save power.
+Pressing, dragging and falling all run at **60 fps**. The rest of the time Desktop Pet runs at 30 fps to save power.
 
 ## Click
 
@@ -70,7 +70,7 @@ Here's a sideways flick, frame by frame. The pointer stops at 0.4 s and the jell
 
 ## Drop and fall
 
-Let go and Perch checks where Mochi's feet are:
+Let go and Desktop Pet checks where Mochi's feet are:
 
 - **On the floor** (or below it): it lands with a small squish, `land(0.25)`.
 - **In the air:** it falls under gravity, 2,600 px/s², and lands harder the further it fell.

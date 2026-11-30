@@ -8,7 +8,7 @@ Mochi is a mint-green jelly slime with a little drip on top. It always shows a *
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Idle: Perch starts, with a wave
+    [*] --> Idle: Desktop Pet starts, with a wave
     Idle --> Walk: wanders off
     Walk --> Idle: gets there
     Idle --> Sleep: two minutes alone
@@ -26,7 +26,7 @@ stateDiagram-v2
 
 There are two layers:
 
-- **The mood** is what Mochi is doing: idle, walking, listening, and so on. Perch sets it.
+- **The mood** is what Mochi is doing: idle, walking, listening, and so on. Desktop Pet sets it.
 - **A flash** shows another mood for a few seconds, then goes back to the mood underneath. Waving hello and the happy hop after an answer are flashes.
 
 ```text
@@ -45,7 +45,7 @@ every frame:         flash time left -= delta
 | **Listen** | the chat is open | leans in towards you |
 | **Think** | you've sent a message and it's waiting for the first word | leans back, looks up, mouth in a small "o" |
 | **Talk** | the answer is streaming in | mouth flaps, a little bounce |
-| **Wave** | flash: Perch starts (3 s), you open the chat (1.2 s), you wake it (2 s) | pushes an arm out of its side and waves it |
+| **Wave** | flash: Desktop Pet starts (3 s), you open the chat (1.2 s), you wake it (2 s) | pushes an arm out of its side and waves it |
 | **Happy** | flash: an answer has finished (1.6 s) | hops with both arms up, `^ ^` eyes, hearts float up |
 | **Held** | you're dragging it | delighted face; the [drag](03-picking-mochi-up.md#drag) does the stretching |
 | **Fall** | you let go of it in mid-air | stretches as it speeds up, eyes wide, gasps, flaps two little arms, speed lines |
@@ -108,7 +108,7 @@ sleep:  three z's rise from beside the head on a loop, growing and fading
 
 ## Tips
 
-- **Want it to stay put?** Run Perch with `-- --no-wander`.
+- **Want it to stay put?** Run Desktop Pet with `-- --no-wander`.
 - **Want to see a mood?** `godot --path . -- --mood=fall` shows it without having to drop Mochi.
 - **Mochi looking the wrong way?** It faces the way it last walked. It turns to face right when you open the chat.
 

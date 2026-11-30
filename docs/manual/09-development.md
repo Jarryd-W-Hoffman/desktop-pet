@@ -1,6 +1,6 @@
 # Development
 
-How to run the tests, look at any part of Perch on demand with debug flags, regenerate the screenshots, and find your way around the code.
+How to run the tests, look at any part of Desktop Pet on demand with debug flags, regenerate the screenshots, and find your way around the code.
 
 ![Mochi's wireframe: outline points, shading triangles and the light centre.](../images/wireframe.png)
 
@@ -79,7 +79,7 @@ I am Mochi, a cheerful mint-green jelly slime…
 [done, … tokens]
 ```
 
-It picks a model the same way Perch does, asks *"What are you, and what's your name?"*, and exits non-zero if nothing comes back.
+It picks a model the same way Desktop Pet does, asks *"What are you, and what's your name?"*, and exits non-zero if nothing comes back.
 
 ## Debug flags
 
@@ -117,7 +117,7 @@ Needs Python with Pillow, and Godot at `~/Downloads/Godot_v4.7.2-stable_linux.x8
 ```text
 for each shot:
   write override.cfg: window/size/no_focus=true   # can't steal your typing
-  run Perch with the debug flags + --pet-size=1 --text-size=1 --no-wander --shot --wait
+  run Desktop Pet with the debug flags + --pet-size=1 --text-size=1 --no-wander --shot --wait
   load the PNG (transparent)
 
 sequences (squish, drop, drag…):
@@ -151,7 +151,7 @@ Using the same crop for every frame keeps the floor in the same place, so you ca
 ## Tips
 
 - **Tuning motion?** Combine flags: `--drag=0,-2500 --wireframe --pet-size=2`.
-- **Checking a fix to the window?** `xwininfo -root -tree | grep Perch` shows its real size and position.
+- **Checking a fix to the window?** `xwininfo -root -tree | grep "Desktop Pet"` shows its real size and position.
 
 ## See also
 

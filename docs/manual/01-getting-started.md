@@ -1,21 +1,21 @@
 # Getting started
 
-Perch is a desktop pet: a little character that lives on the bottom edge of your screen, on top of your other windows, and chats with you through an AI model running on your own computer. Its first pet is **Mochi**, a jelly slime.
+Desktop Pet is what it sounds like: a little character that lives on the bottom edge of your screen, on top of your other windows, and chats with you through an AI model running on your own computer. Its first pet is **Mochi**, a jelly slime.
 
-![Mochi waving hello when Perch starts, with a note saying: Hi, I'm Mochi! Click me to chat. Right-click for options.](../images/hello.png)
+![Mochi waving hello when Desktop Pet starts, with a note saying: Hi, I'm Mochi! Click me to chat. Right-click for options.](../images/hello.png)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    You(["You"]) -- "click, drag, type" --> Perch["Perch<br/>Godot window"]
-    Perch -- "your message + the chat so far" --> Ollama["Ollama<br/>on your computer"]
-    Ollama -- "the answer, word by word" --> Perch
-    Perch -- "Mochi reacts, the bubble fills in" --> You
+    You(["You"]) -- "click, drag, type" --> App["Desktop Pet<br/>Godot window"]
+    App -- "your message + the chat so far" --> Ollama["Ollama<br/>on your computer"]
+    Ollama -- "the answer, word by word" --> App
+    App -- "Mochi reacts, the bubble fills in" --> You
 ```
 
-- Perch is a **Godot** project: you run it with the Godot editor's binary, no build step needed.
-- The AI is **[Ollama](https://ollama.com)**, which runs models locally. Perch only ever talks to the Ollama you point it at.
+- Desktop Pet is a **Godot** project: you run it with the Godot editor's binary, no build step needed.
+- The AI is **[Ollama](https://ollama.com)**, which runs models locally. Desktop Pet only ever talks to the Ollama you point it at.
 - Nothing is sent anywhere else, and chats aren't saved.
 
 ## What you need
@@ -39,11 +39,11 @@ flowchart LR
 
 2. Download Godot 4.7 and put the binary somewhere handy (the examples call it `godot`).
 
-3. Get Perch:
+3. Get Desktop Pet:
 
    ```bash
-   git clone git@github.com:Jarryd-W-Hoffman/desktop-pet.git perch
-   cd perch
+   git clone git@github.com:Jarryd-W-Hoffman/desktop-pet.git
+   cd desktop-pet
    ```
 
 ## Run
@@ -78,7 +78,7 @@ OLLAMA_HOST=http://my-box.lan:11434 godot --path .
 
 ## Wayland
 
-Wayland doesn't let apps choose where their windows go or keep them on top, which a desktop pet needs. So Perch asks Godot for its **X11** driver (`display_server/driver.linuxbsd="x11"` in `project.godot`), and on a Wayland session it runs through **XWayland**. You don't need to do anything; it's automatic.
+Wayland doesn't let apps choose where their windows go or keep them on top, which a desktop pet needs. So Desktop Pet asks Godot for its **X11** driver (`display_server/driver.linuxbsd="x11"` in `project.godot`), and on a Wayland session it runs through **XWayland**. You don't need to do anything; it's automatic.
 
 ## High-resolution screens
 
@@ -90,8 +90,8 @@ godot --path . -- --pet-size=2 --text-size=2
 
 ## Tips
 
-- **Quit** from the right-click menu (**Quit Perch**). There's no window to close.
-- **Slow first answer?** The model is loading into memory. Perch asks Ollama to keep it loaded for 10 minutes, so the next answers start quickly.
+- **Quit** from the right-click menu (**Quit Desktop Pet**). There's no window to close.
+- **Slow first answer?** The model is loading into memory. Desktop Pet asks Ollama to keep it loaded for 10 minutes, so the next answers start quickly.
 - **No answer at all?** See [When something goes wrong](05-chatting.md#when-something-goes-wrong).
 
 ## See also
