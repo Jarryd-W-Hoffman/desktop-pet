@@ -15,7 +15,7 @@ godot --path .                                   # Ollama on 127.0.0.1:11434
 OLLAMA_HOST=127.0.0.1:11436 godot --path .       # or any other Ollama
 ```
 
-- **Left-click** Perch to open or close the chat. **Esc** closes it.
+- **Left-click** your pet to open or close the chat (press and hold to squish it). **Esc** closes it.
 - **Drag** your pet anywhere, or **throw** it: it flies, bounces off the screen edges and floor, and slides to a stop.
 - **Right-click** to pick a model, change the pet and text size, clear the chat, or quit.
 
@@ -60,6 +60,25 @@ then: shine streak + dot, ink outline, face (eyes follow the mouse)
 | talk, wave, happy | mouth flaps; an arm pops out and waves; hops with both arms up and hearts |
 | sleep | melts into a puddle, eyes closed, z's |
 | held | stretches and jiggles |
+
+### The squish
+
+Hard landings (and pressing on the pet) run a spring in `Pet`: `_squish` is 1 when flat as a puddle, 0 at
+rest and negative when stretched tall. The spring is stiff and well damped going down, so it splats
+instead of easing in. Coming back up it's soft and bouncy, so it overshoots into a tall stretch with a
+little pop off the ground, then wobbles to a stop. All of that comes from the spring, with no keyframes.
+
+```text
+squish(strength):  hold flat at `strength` for 0.05–0.26 s, kick the spring downward
+every frame (240 Hz substeps):
+  target = pressed ? 0.35 : holding ? strength : 0
+  k, damping = target > 0 ? (480, 0.8) : (210, 0.2)        # splat vs. spring
+  v += (-k * (x - target) - c * v) * dt;  x += v * dt
+slime: x > 0  -> flatter and wider, ripples, arms melt in, > < eyes when x > 0.55
+       x < 0  -> taller and thinner, pops up to 10 px, ^ ^ eyes
+```
+
+Timeline of a full squish: flat by 0.1 s, held until 0.35 s, tallest at about 0.55 s, settled by about 1.2 s.
 
 ### Adding a pet
 
@@ -159,7 +178,7 @@ tools/shots.sh /tmp/out idle walk:--facing=left sleep                       # on
 ```
 
 Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--facing=left`, `--no-wander`, `--pet=slime`,
-`--throw=vx,vy` (throws the pet from mid-screen and prints each bounce).
+`--throw=vx,vy` (throws the pet from mid-screen and prints each bounce), `--squish`.
 `tools/shots.sh` opens real windows, but it makes them unfocusable (through a temporary `override.cfg`)
 so they can't capture your typing.
 

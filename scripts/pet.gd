@@ -35,7 +35,12 @@ var _t := 0.0
 var _blink := 0.0
 var _next_blink := 3.0
 var _sway := 0.0
-var _squash := 0.0
+## The squish spring: 1 = squashed flat into a puddle, 0 = rest, negative = stretched tall.
+var _squish := 0.0
+var _squish_v := 0.0
+var _squish_depth := 0.0 ## how flat to hold it while _squish_hold runs
+var _squish_hold := 0.0
+var _pressed_down := false
 var _wall_squash := 0.0
 var _wall_side := 1.0
 var _flash_mood := Mood.IDLE
@@ -58,9 +63,45 @@ func flash(m: Mood, seconds: float) -> void:
 	_flash_time = seconds
 
 
-## Hit the floor; `strength` 0..1 is how hard.
+## Squashes flat (`strength` 1 = a full puddle), holds for a beat, then springs back up
+## past its normal height and wobbles to a stop.
+func squish(strength := 1.0) -> void:
+	strength = clampf(strength, 0.0, 1.0)
+	_squish_depth = maxf(strength, _squish_depth if _squish_hold > 0.0 else 0.0)
+	_squish_hold = maxf(_squish_hold, 0.05 + 0.3 * maxf(0.0, strength - 0.3))
+	_squish_v = maxf(_squish_v, 16.0 * strength) # slams down, rather than easing in
+
+
+## Hit the floor; `strength` 0..1 is how hard. Hard landings splat into a puddle.
 func land(strength := 1.0) -> void:
-	_squash = maxf(_squash, clampf(strength, 0.0, 1.0))
+	squish(strength)
+
+
+## Held down by the mouse: squishes a little like pressed jelly, springs back on release.
+func press(down: bool) -> void:
+	_pressed_down = down
+	if down:
+		_squish_v = maxf(_squish_v, 4.0)
+
+
+func _update_squish(delta: float) -> void:
+	_squish_hold = maxf(0.0, _squish_hold - delta)
+	var target := 0.0
+	if _pressed_down:
+		target = 0.35
+	if _squish_hold > 0.0:
+		target = maxf(target, _squish_depth)
+	# Stiff and well damped going down (a splat), soft and bouncy coming back (a spring).
+	var k := 480.0 if target > 0.0 else 210.0
+	var c := 2.0 * sqrt(k) * (0.8 if target > 0.0 else 0.2)
+	var steps := maxi(1, ceili(delta * 240.0))
+	var dt := delta / steps
+	for i in steps:
+		_squish_v += (-k * (_squish - target) - c * _squish_v) * dt
+		_squish += _squish_v * dt
+	if target == 0.0 and absf(_squish) < 0.002 and absf(_squish_v) < 0.02:
+		_squish = 0.0
+		_squish_v = 0.0
 
 
 ## Hit a screen edge; `strength` 0..1 is how hard, `side` -1 = left edge, 1 = right.
@@ -107,7 +148,7 @@ func _shadow_radius() -> float:
 func _process(delta: float) -> void:
 	_t += delta
 	_flash_time = maxf(0.0, _flash_time - delta)
-	_squash = move_toward(_squash, 0.0, delta * 3.5)
+	_update_squish(delta)
 	_wall_squash = move_toward(_wall_squash, 0.0, delta * 3.5)
 	_blink = maxf(0.0, _blink - delta)
 	_sway = maxf(0.0, _sway - delta)

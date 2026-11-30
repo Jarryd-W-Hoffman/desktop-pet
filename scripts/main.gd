@@ -5,7 +5,7 @@ extends Node2D
 ##
 ## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
 ##   --mood=sleep|think|talk|wave|happy|walk  --pet-size=0..2  --text-size=0..2  --pet=slime
-##   --throw=vx,vy  (throw the pet from the middle of the screen; prints each bounce)
+##   --squish (big squish 0.5 s in)  --throw=vx,vy  (throw the pet from the middle of the screen; prints each bounce)
 
 const SETTINGS_PATH := "user://perch.cfg"
 const WALK_SPEED := 70.0
@@ -115,6 +115,8 @@ func _ready() -> void:
 		_take_shot.call_deferred()
 	if _args.has("throw"):
 		_debug_throw.call_deferred()
+	if _args.has("squish"):
+		get_tree().create_timer(0.5).timeout.connect(buddy.squish.bind(1.0))
 
 
 ## Creates the pet for `_pet_kind`, taking over from the old one if there was one.
@@ -278,6 +280,7 @@ func _input(event: InputEvent) -> void:
 		var on_body := _body_rect().has_point(mb.position)
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and on_body:
+				buddy.press(true)
 				_flying = false # catch it mid-air
 				_drag_samples.clear()
 				_pressed = true
@@ -287,6 +290,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif not mb.pressed and _pressed:
 				_pressed = false
+				buddy.press(false)
 				if _dragging:
 					_dragging = false
 					_drop()
@@ -301,6 +305,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _pressed and not _dragging:
 		if Vector2(DisplayServer.mouse_get_position() - _press_mouse).length() > DRAG_THRESHOLD:
 			_dragging = true
+			buddy.press(false) # lifted: it springs out of the squish
 			_wake()
 			buddy.mood = Pet.Mood.HELD
 			_target_x = -1.0

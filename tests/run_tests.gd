@@ -74,6 +74,27 @@ func test_pets() -> void:
 							out += 1
 					check(out == 0, "%s thrown %s at %.2f stays in bounds (%d points out)" % [kind, v, size, out])
 			pet.velocity = Vector2.ZERO
+			# A full squish, all the way through the splat, hold and spring back.
+			for m in [Pet.Mood.IDLE, Pet.Mood.HELD, Pet.Mood.HAPPY]:
+				pet.mood = m
+				pet.squish(1.0)
+				var reported := false
+				var flattest := 0.0
+				var tallest := 0.0
+				for step in 60:
+					pet._process(1.0 / 40.0)
+					flattest = maxf(flattest, pet._squish)
+					tallest = minf(tallest, pet._squish)
+					if pet is Slime:
+						var out := 0
+						for p in (pet as Slime)._outline():
+							if not bounds.has_point((pet as Slime)._xf(p)):
+								out += 1
+						if out > 0 and not reported:
+							reported = true
+							check(false, "%s squish in %s at %.2f, step %d: %d points out" % [kind, Pet.Mood.keys()[m], size, step, out])
+				check(flattest > 0.9 and tallest < -0.3, "%s squishes flat (%.2f) and springs back tall (%.2f)" % [kind, flattest, tallest])
+				check(absf(pet._squish) < 0.05, "%s settles after a squish (%.2f)" % [kind, pet._squish])
 		pet.free()
 
 

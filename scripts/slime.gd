@@ -41,7 +41,7 @@ You're cheerful and a bit bouncy, but you keep your help clear and useful."""
 
 func local_bounds() -> Rect2:
 	var k := pet_scale
-	return Rect2(-94 * k, -128 * k, 188 * k, 132 * k)
+	return Rect2(-120 * k, -156 * k, 240 * k, 160 * k)
 
 
 func hit_box() -> Rect2:
@@ -135,13 +135,38 @@ func _pose(m: Mood) -> void:
 		_sy *= 1.0 + st * along - st * 0.5 * (1.0 - along)
 		_sx *= 1.0 + st * (1.0 - along) - st * 0.5 * along
 		_wob += speed * 2.0
-	# ...a landing makes it splat, a wall squishes it sideways, and both make it jiggle.
-	_sx *= (1.0 + _squash * 0.24) * (1.0 - _wall_squash * 0.22)
-	_sy *= (1.0 - _squash * 0.26) * (1.0 + _wall_squash * 0.14)
-	_wob += (_squash + _wall_squash) * 3.5
+	# ...a wall squishes it sideways...
+	_sx *= 1.0 - _wall_squash * 0.22
+	_sy *= 1.0 + _wall_squash * 0.14
+	_wob += _wall_squash * 3.5
+	# ...and the squish spring flattens it into a puddle, then fires it back up tall.
+	var q := _squish
+	if q > 0.0:
+		_sy *= 1.0 - 0.58 * q # flattest ~0.42 tall, so the face still fits
+		_sx *= 1.0 + 0.66 * q
+		_wob += q * 2.5 # ripples through the puddle
+		drip[1] *= 1.0 - q * 0.7
+		for i in range(1, _bumps.size()): # arms melt back into the puddle
+			_bumps[i][1] *= maxf(0.0, 1.0 - q * 1.6)
+		if q > 0.55:
+			_eyes = "squeeze"
+			_mouth = "o"
+			talk = false
+	else:
+		_sy *= 1.0 - 0.6 * q
+		_sx *= 1.0 + 0.45 * q
+		_hop += maxf(q * 22.0, -10.0) # the spring pops it off the ground a little
+		if q < -0.2 and _eyes == "open":
+			_eyes = "happy"
+	_wob += absf(_squish_v) * 0.12
+	_sx = clampf(_sx, 0.6, 1.75)
+	_sy = clampf(_sy, 0.3, 1.38)
+	_hop = maxf(_hop, -16.0) # a spring pop and a happy hop don't stack into a launch
 	drip[0] += _lean * 1.5
 	if _eyes == "open" and _blink > 0.0:
 		_eyes = "closed"
+	if _eyes == "squeeze":
+		_look = Vector2(0, 0.001) # no eye tracking while scrunched up
 	_open = 0.0
 	if talk:
 		_open = clampf(0.55 + 0.6 * sin(_t * 15.0), 0.0, 1.0)
@@ -231,6 +256,11 @@ func _draw_face() -> void:
 				var hl := _xf(at) + Vector2(-2.2, -3.6) * k
 				_body.draw_circle(hl, 3.0 * k, Color.WHITE, true, -1.0, true)
 				_body.draw_circle(_xf(at) + Vector2(2.4, 3.6) * k, 1.4 * k, Color(1, 1, 1, 0.8), true, -1.0, true)
+			"squeeze": # > <
+				var chevron := PackedVector2Array()
+				for v in [Vector2(-4.5, -5.5), Vector2(4.5, 0), Vector2(-4.5, 5.5)]:
+					chevron.append(_xf(e + Vector2(v.x * -side, v.y)))
+				_body.draw_polyline(chevron, INK, 3.0 * k, true)
 			"closed":
 				_body.draw_polyline(_arc(e + Vector2(0, -1), 7.0, 0.15, PI - 0.15), INK, 2.8 * k, true)
 			"happy":
