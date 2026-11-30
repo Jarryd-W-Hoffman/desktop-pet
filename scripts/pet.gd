@@ -37,6 +37,7 @@ var _next_blink := 3.0
 var _sway := 0.0
 var _squash := 0.0
 var _wall_squash := 0.0
+var _wall_side := 1.0
 var _flash_mood := Mood.IDLE
 var _flash_time := 0.0
 var _hearts: Array = [] ## {pos, vel, life, size}
@@ -62,9 +63,10 @@ func land(strength := 1.0) -> void:
 	_squash = maxf(_squash, clampf(strength, 0.0, 1.0))
 
 
-## Hit a screen edge; `strength` 0..1 is how hard.
-func hit_wall(strength := 1.0) -> void:
+## Hit a screen edge; `strength` 0..1 is how hard, `side` -1 = left edge, 1 = right.
+func hit_wall(strength := 1.0, side := 1.0) -> void:
 	_wall_squash = maxf(_wall_squash, clampf(strength, 0.0, 1.0))
+	_wall_side = signf(side)
 
 
 func shown_mood() -> Mood:
@@ -74,6 +76,12 @@ func shown_mood() -> Mood:
 ## The area the pet covers, in this node's local space (for clicks and passthrough).
 func local_bounds() -> Rect2:
 	return Rect2()
+
+
+## The pet's solid body at rest, in local space: what hits the screen edges when it's
+## thrown. Tighter than local_bounds(), which leaves room for arms, hops and squash.
+func hit_box() -> Rect2:
+	return local_bounds()
 
 
 ## Called when pet_scale changes.

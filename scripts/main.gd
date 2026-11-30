@@ -9,6 +9,8 @@ extends Node2D
 
 const SETTINGS_PATH := "user://perch.cfg"
 const WALK_SPEED := 70.0
+const IDLE_FPS := 30
+const ACTIVE_FPS := 60
 const SLEEP_AFTER := 120.0 ## seconds without interaction
 const DRAG_THRESHOLD := 5.0
 const MENU_CLEAR := 1000
@@ -207,6 +209,9 @@ func _update_passthrough() -> void:
 # --- behaviour --------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	# 30 fps is plenty for a pet sitting still and saves power; dragging and flying
+	# move the whole window, which needs a smooth frame rate.
+	Engine.max_fps = ACTIVE_FPS if _pressed or _flying else IDLE_FPS
 	var win := get_window()
 	var mouse := DisplayServer.mouse_get_position()
 	buddy.look_at_point = Vector2(mouse - win.position) - buddy.position
@@ -219,11 +224,8 @@ func _process(delta: float) -> void:
 
 	if _dragging:
 		win.position = _press_window + (mouse - _press_mouse)
-		var now := Time.get_ticks_msec() / 1000.0
-		_drag_samples.append({"t": now, "p": Vector2(mouse)})
-		while _drag_samples.size() > 2 and now - _drag_samples[0].t > 0.08:
-			_drag_samples.remove_at(0)
-		buddy.velocity = Toss.release_velocity(_drag_samples)
+		_sample_pointer()
+		buddy.velocity = Toss.release_velocity(_drag_samples, _now())
 		buddy.in_air = win.position.y < _floor_y - 2
 		return
 
@@ -294,6 +296,8 @@ func _input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and on_body:
 			_open_menu(mb.position)
 			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _dragging:
+		_sample_pointer() # motion events come faster than frames: more samples, steadier throws
 	elif event is InputEventMouseMotion and _pressed and not _dragging:
 		if Vector2(DisplayServer.mouse_get_position() - _press_mouse).length() > DRAG_THRESHOLD:
 			_dragging = true
@@ -318,13 +322,29 @@ func _on_click() -> void:
 		open_chat()
 
 
+func _now() -> float:
+	return Time.get_ticks_usec() / 1_000_000.0
+
+
+## Records where the pointer is (screen space) for measuring a throw.
+func _sample_pointer() -> void:
+	var now := _now()
+	var p := Vector2(DisplayServer.mouse_get_position())
+	if not _drag_samples.is_empty() and now - _drag_samples[-1].t < 0.002:
+		return
+	_drag_samples.append({"t": now, "p": p})
+	while not _drag_samples.is_empty() and now - _drag_samples[0].t > 0.3:
+		_drag_samples.remove_at(0)
+
+
 ## Let go of the pet: it keeps the pointer's speed and flies.
 func _drop() -> void:
 	_place_on_floor(false)
 	_pos = Vector2(get_window().position)
-	_vel = Toss.release_velocity(_drag_samples)
+	_sample_pointer()
+	_vel = Toss.release_velocity(_drag_samples, _now())
 	_drag_samples.clear()
-	_wild = _vel.length() > 1400.0
+	_wild = _vel.length() > 2500.0
 	buddy.flash(Pet.Mood.HELD, 0.0) # drop any wave or cheer in progress
 	buddy.mood = Pet.Mood.HELD # the "wheee" face while it flies
 	if _wild:
@@ -334,14 +354,15 @@ func _drop() -> void:
 
 ## The range of window positions that keep the pet itself on screen.
 func _toss_box() -> Rect2:
-	var body := _body_rect()
+	var body := buddy.hit_box()
+	body.position += buddy.position
 	var lo := Vector2(_usable.position.x - body.position.x, _usable.position.y - body.position.y)
 	var hi := Vector2(_usable.end.x - body.end.x, _floor_y)
 	return Rect2(lo, hi - lo)
 
 
 func _fly(delta: float) -> void:
-	var r := Toss.step(_pos, _vel, delta, _toss_box())
+	var r := Toss.advance(_pos, _vel, delta, _toss_box())
 	_pos = r.pos
 	_vel = r.vel
 	get_window().position = Vector2i(_pos.round())
@@ -350,9 +371,11 @@ func _fly(delta: float) -> void:
 	if absf(_vel.x) > 80.0:
 		buddy.facing = signf(_vel.x)
 	if r.floor > 0.0:
-		buddy.land(clampf(r.floor / 1600.0, 0.35, 1.0))
+		buddy.land(clampf(r.floor / 2500.0, 0.35, 1.0))
 	if r.wall > 120.0:
-		buddy.hit_wall(clampf(r.wall / 1600.0, 0.3, 1.0))
+		var box := _toss_box()
+		var side := -1.0 if _pos.x <= box.get_center().x else 1.0
+		buddy.hit_wall(clampf(r.wall / 2500.0, 0.3, 1.0), side)
 	if r.resting:
 		_flying = false
 		_wx = _pos.x
@@ -609,8 +632,15 @@ func _debug_throw() -> void:
 	var v: PackedFloat64Array = str(_args.throw).split_floats(",")
 	var win := get_window()
 	win.position = Vector2i(_usable.get_center()) - win.size / 2
-	_drag_samples = [{"t": 0.0, "p": Vector2.ZERO}, {"t": 1.0, "p": Vector2(v[0], v[1])}]
-	_drop()
+	_drag_samples = [{"t": _now() - 0.05, "p": Vector2.ZERO}, {"t": _now(), "p": Vector2(v[0], v[1]) * 0.05}]
+	_vel = Toss.release_velocity(_drag_samples, _now())
+	_pos = Vector2(win.position)
+	_place_on_floor(false)
+	_wild = _vel.length() > 2500.0
+	buddy.mood = Pet.Mood.HELD
+	buddy.flash(Pet.Mood.HELD, 0.0)
+	_flying = true
+	_pressed = false
 	var t0 := Time.get_ticks_msec()
 	while _flying:
 		var before := _vel

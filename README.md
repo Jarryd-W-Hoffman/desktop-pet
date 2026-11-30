@@ -115,23 +115,28 @@ on chunk: buffer += chunk
 
 ### Throwing
 
-While you drag, Perch keeps the last ~80 ms of pointer positions. On release, their average speed becomes
-the throw. From then on the *window* is the physics body ([`scripts/core/toss.gd`](scripts/core/toss.gd)).
-Its walls are the screen edges measured against the pet itself, not the bigger window, so the window can hang
-off-screen (X11 allows that):
+While you drag, Perch samples the pointer on every mouse-motion event. On release, a least-squares fit over
+the last 0.1 s becomes the throw, so one jittery sample can't fling the pet across the screen. If you stopped
+moving before letting go, it just drops. From then on the *window* is the physics body
+([`scripts/core/toss.gd`](scripts/core/toss.gd)), stepped at a fixed 240 Hz so it moves the same at any frame
+rate. The walls are the pet's own body (`hit_box()`) against the screen edges, not the bigger window, so the
+window can hang off-screen (X11 allows that). Perch runs at 30 fps while idle to save power and at 60 fps while
+dragging or flying.
+
+It's tuned for a slime: heavy, and it splats rather than ricochets.
 
 ```text
-every frame while flying:
+every 1/240 s while flying:
   on the floor and still?  slide: vx -> 0 by friction
-  otherwise                vy += gravity; v *= air drag
+  otherwise                vy += gravity (6500 px/s²); v *= air drag
   pos += v * dt
-  hit a side   -> vx = -vx * 0.55, pet.hit_wall(speed)    # squishes sideways
-  hit the top  -> vy =  |vy| * 0.55
-  hit floor    -> fast: vy = -vy * 0.42 (bounce), slow: land; pet.land(speed)   # splats
+  hit a side   -> vx = -vx * 0.18, vy *= 0.45     pet.hit_wall(speed, side)   # presses flat against it
+  hit the top  -> vy =  |vy| * 0.3
+  hit floor    -> fast: vy = -vy * 0.28 (small bounce), vx *= 0.6; slow: land   pet.land(speed)
   resting when on the floor with no bounce and |vx| < 15
 ```
 
-The pet gets `velocity` too, and the slime stretches along it. Opening the chat slides the window back on
+The pet also gets `velocity`, and the slime stretches along it. Opening the chat slides the window back on
 screen so the bubble fits.
 
 ### Linux / Wayland

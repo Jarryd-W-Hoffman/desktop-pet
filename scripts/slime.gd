@@ -41,7 +41,12 @@ You're cheerful and a bit bouncy, but you keep your help clear and useful."""
 
 func local_bounds() -> Rect2:
 	var k := pet_scale
-	return Rect2(-84 * k, -128 * k, 168 * k, 132 * k)
+	return Rect2(-94 * k, -128 * k, 188 * k, 132 * k)
+
+
+func hit_box() -> Rect2:
+	var k := pet_scale
+	return Rect2(-W * k, -H * k, 2.0 * W * k, H * k)
 
 
 func _head_pos() -> Vector2:
@@ -149,7 +154,10 @@ func _pose(m: Mood) -> void:
 ## Rest-shape point (facing right, pixels at scale 1) -> this node's local space.
 func _xf(p: Vector2) -> Vector2:
 	var q := Vector2(p.x * _sx - _lean * p.y, p.y * _sy + _hop)
-	return Vector2(q.x * facing, q.y) * pet_scale
+	# Squished against a wall, it stays pressed to that wall instead of shrinking
+	# away from it toward its middle.
+	var press := _wall_squash * 0.22 * W * _wall_side
+	return Vector2(q.x * facing + press, q.y) * pet_scale
 
 
 ## Like _xf, for things lit from the screen's top-left whichever way it faces.

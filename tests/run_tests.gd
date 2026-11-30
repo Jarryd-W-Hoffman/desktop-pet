@@ -42,6 +42,7 @@ func test_pets() -> void:
 		var pet: Pet = (load(pets[kind]) as GDScript).new()
 		check(pet != null, kind + " builds")
 		check(pet._body.get_parent() == pet, kind + " calls super() in _init, so its layers are in the scene")
+		check(pet.local_bounds().encloses(pet.hit_box()), kind + " hit box sits inside its bounds")
 		check(pet.pet_name != "Pet" and pet.description != "a small creature.", kind + " has its own name and description")
 		root.add_child(pet)
 		for size in [0.95, 1.15, 1.5]:
@@ -134,10 +135,26 @@ func test_conversation() -> void:
 
 func test_toss() -> void:
 	var box := Rect2(0, 0, 1000, 800) # floor at y = 800
-	var samples := [{"t": 0.0, "p": Vector2(0, 0)}, {"t": 0.05, "p": Vector2(50, -25)}]
-	check(Toss.release_velocity(samples) == Vector2(1000, -500), "throw speed from pointer samples")
-	check(Toss.release_velocity([{"t": 0.0, "p": Vector2.ZERO}, {"t": 0.01, "p": Vector2(1000, 0)}]).length() <= Toss.MAX_THROW, "throw speed capped")
-	check(Toss.release_velocity([]) == Vector2.ZERO, "no samples, no throw")
+	var line: Array = []
+	for i in 6:
+		line.append({"t": i * 0.016, "p": Vector2(i * 16.0, -i * 8.0)}) # 1000, -500 px/s
+	check(Toss.release_velocity(line, 0.09).distance_to(Vector2(1000, -500)) < 1.0, "throw speed from pointer samples")
+	var jitter := line.duplicate()
+	jitter[3] = {"t": 0.048, "p": Vector2(48 + 40, -24)} # one wild sample
+	check(Toss.release_velocity(jitter, 0.09).distance_to(Vector2(1000, -500)) < 600.0, "one jittery sample doesn't wreck the throw")
+	check(Toss.release_velocity(line, 0.3) == Vector2.ZERO, "stopped before letting go: no throw")
+	var fast := [{"t": 0.0, "p": Vector2.ZERO}, {"t": 0.01, "p": Vector2(1000, 0)}]
+	check(Toss.release_velocity(fast, 0.01).length() <= Toss.MAX_THROW, "throw speed capped")
+	check(Toss.release_velocity([], 0.0) == Vector2.ZERO, "no samples, no throw")
+
+	var a := Toss.advance(Vector2(0, 0), Vector2.ZERO, 1.0 / 30.0, Rect2(0, 0, 100, 5000))
+	var b := Vector2(0, 0)
+	var bv := Vector2.ZERO
+	for i in 2:
+		var r := Toss.advance(b, bv, 1.0 / 60.0, Rect2(0, 0, 100, 5000))
+		b = r.pos
+		bv = r.vel
+	check(a.pos.distance_to(b) < 0.5, "same motion at 30 and 60 fps")
 
 	# Thrown up and right from mid-air: it should hit the wall, bounce, and come to rest on the floor.
 	var pos := Vector2(500, 400)
@@ -146,7 +163,7 @@ func test_toss() -> void:
 	var floors := 0
 	var rested := false
 	for i in 1200:
-		var r := Toss.step(pos, vel, 1.0 / 60.0, box)
+		var r := Toss.advance(pos, vel, 1.0 / 60.0, box)
 		pos = r.pos
 		vel = r.vel
 		if not box.grow(0.01).has_point(pos):
@@ -157,7 +174,12 @@ func test_toss() -> void:
 			rested = true
 			break
 	check(walls >= 1, "bounced off the wall")
-	check(floors >= 2, "bounced on the floor before settling (%d hits)" % floors)
+
+	# Hitting a wall: splats and drops, rather than rebounding at the same speed.
+	var hit := Toss.step(Vector2(999, 300), Vector2(3000, -800), 1.0 / 60.0, box)
+	check(hit.wall > 0.0 and absf(hit.vel.x) < 3000 * 0.25 and hit.vel.x < 0.0, "wall takes most of the sideways speed")
+	check(absf(hit.vel.y) < 800 * 0.6, "wall grips: vertical speed drops too")
+	check(floors >= 1, "landed on the floor (%d hits)" % floors)
 	check(rested and pos.y == box.end.y and vel == Vector2.ZERO, "comes to rest on the floor")
 
 	var gentle := Toss.step(Vector2(10, 800), Vector2.ZERO, 1.0 / 60.0, box)
