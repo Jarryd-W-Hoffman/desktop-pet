@@ -1,186 +1,301 @@
-# Perch
+<h1 align="center">🫧 Desktop Pet</h1>
 
-Perch is a desktop pet app built in Godot 4.7. Its first pet is Mochi, a little jelly slime that lives on the
-bottom edge of your screen. It hops around, waves hello, melts into a puddle for a nap when you leave it alone, and opens a chat bubble when you click it.
-It talks to a local [Ollama](https://ollama.com) model, so nothing leaves your machine.
+<p align="center">
+    <strong>A desktop pet that lives on the bottom of your screen and chats through a local AI model.</strong><br>
+    Meet Mochi, a little jelly slime. It hops about, naps when you leave it alone, squishes when you poke it,<br>
+    stretches when you drag it, and answers your questions without anything leaving your computer.
+</p>
 
-| Saying hello | Chatting | Asleep |
+<p align="center">
+    <img src="https://img.shields.io/badge/Godot-4.7-478cbf" alt="Godot 4.7">
+    <img src="https://img.shields.io/badge/GDScript-typed-478cbf" alt="Typed GDScript">
+    <img src="https://img.shields.io/badge/platform-Linux%20(X11%20·%20Wayland)-6366f1" alt="Linux, X11 and Wayland">
+    <img src="https://img.shields.io/badge/AI-Ollama%2C%20local-22c55e" alt="Local AI through Ollama">
+    <img src="https://img.shields.io/badge/tests-221%20checks-22c55e" alt="221 test checks">
+</p>
+
+<p align="center">
+    <img src="docs/images/hero.png" alt="Mochi, a mint-green jelly slime, sitting at the bottom right of an empty desktop with its chat bubble open above it, answering a question about what to work on first." width="900">
+</p>
+
+<p align="center">
+    <a href="#why-desktop-pet">Why Desktop Pet?</a> ·
+    <a href="#features">Features</a> ·
+    <a href="#user-manual">User manual</a> ·
+    <a href="#controls">Controls</a> ·
+    <a href="#getting-started">Getting started</a> ·
+    <a href="#how-it-works">How it works</a> ·
+    <a href="#how-its-built">How it's built</a> ·
+    <a href="#development">Development</a>
+</p>
+
+---
+
+## Why Desktop Pet?
+
+- **A companion, not a window.** Desktop Pet has no window frame and no title bar. Mochi sits on the bottom edge of your screen, on top of everything, and the rest of the screen stays clickable.
+- **Private by default.** Mochi talks to [Ollama](https://ollama.com) on your own machine. Your questions and its answers never leave it.
+- **Alive, not animated.** Mochi isn't a sprite sheet. It's drawn from scratch every frame, so it can squash, stretch, wobble and react to exactly how you handle it.
+- **Built to grow.** Every pet shares one small base class. Mochi is the first; adding another means writing one script that draws it.
+
+## Features
+
+> 📖 **New to Desktop Pet?** The [user manual](docs/manual/README.md) covers everything step by step, with diagrams of how each part works.
+
+### 🫧 Meet Mochi
+
+Mochi is a mint-green jelly slime with a little drip on top. It has a mood for everything it does, and its eyes follow your pointer around the screen.
+
+<p align="center">
+    <img src="docs/images/moods.png" alt="Ten moods of Mochi: idle, walk, listen, think, talk, wave, happy (with floating hearts), held, fall (wide eyes, a gasp and speed lines) and sleep (melted into a puddle, with z's)." width="900">
+</p>
+
+- **Idle:** breathes, wobbles gently, blinks and sways now and then.
+- **Wandering:** every so often it hops off somewhere along the bottom of the screen, or turns around.
+- **Napping:** leave it alone for two minutes and it melts into a sleepy puddle. Click to wake it.
+- **Reacting:** it waves hello, leans in while you type, looks up while it thinks, chatters while it answers, and bounces with hearts when it's done.
+
+### 🤲 Pick it up
+
+Mochi is made of jelly, and it acts like it.
+
+- **Press and hold** to squish it down. Let go and it springs back up.
+- **Drag it** around and it stretches behind your pointer: pull it up and it hangs down, flick it sideways and it smears the other way. Stop, and it wobbles back into shape.
+- **Let go** in mid-air and it falls, eyes wide, arms flapping. It splats into a puddle when it lands, then springs back up.
+
+<p align="center">
+    <img src="docs/images/drag.png" alt="Mochi being dragged: held still it sags a little; dragged up slowly it stretches a bit, dragged up fast it stretches long; dragged down it squashes; dragged left fast it smears to the right; dragged up and right it trails down and left." width="900">
+</p>
+
+<p align="center">
+    <img src="docs/images/drop.png" alt="Mochi dropped from a height, frame by frame: it falls with wide eyes, a gasp and flapping arms, splats into a flat puddle at 0.68 seconds, springs up tall at 0.85 seconds and settles by 1.3 seconds." width="900">
+</p>
+
+### 💬 Chat
+
+- **Click Mochi** to open its chat bubble. Type, press <kbd>Enter</kbd>, and the answer streams in word by word.
+- **Short and useful:** answers are kept to a few sentences to fit the bubble, unless you need more (code, steps).
+- **It knows who it is.** Ask Mochi what it is and it'll tell you it's a jelly slime. Each pet has its own name and personality.
+- **Answers while you're away:** close the bubble mid-answer and Mochi tells you when it's finished.
+
+<p align="center">
+    <img src="docs/images/hello.png" alt="Mochi waving hello, with a note saying: Hi, I'm Mochi! Click me to chat. Right-click for options." width="45%">
+    <img src="docs/images/sleep.png" alt="Mochi asleep: melted into a puddle with its eyes closed and z's floating up." width="30%">
+</p>
+
+### ⚙️ Make it yours
+
+- **Right-click** Mochi for the menu: choose the AI model, the pet size and the text size, clear the chat, or quit.
+- **Sizes** for high-resolution screens: small, medium and large, for both the pet and the chat text.
+- **Remembers** your choices in `user://settings.cfg`.
+
+<p align="center">
+    <img src="docs/images/menu.png" alt="The right-click menu: the installed model qwen2.5:3b, Pet size (Small, Medium, Large), Text size (Small, Medium, Large), Clear chat and Quit Desktop Pet." width="30%">
+    <img src="docs/images/sizes.png" alt="Mochi at the three pet sizes: small, medium and large." width="62%">
+</p>
+
+### 🧩 More pets to come
+
+Mochi is the first of several pets. Each one is a subclass of `Pet`, which already handles moods, blinking, the squish, the jelly drag, hearts, z's and the shadow. A new pet only has to draw itself and pose for each mood. See [Making a pet](docs/manual/08-making-a-pet.md).
+
+## User manual
+
+The features above are the short version. The **[user manual](docs/manual/README.md)** takes each part in turn: what it does, a diagram of how it works, screenshots, and step-by-step instructions, with tips at the end.
+
+| | | |
 | --- | --- | --- |
-| ![hello](docs/images/hello.png) | ![chat](docs/images/chat.png) | ![sleep](docs/images/sleep.png) |
+| [Getting started](docs/manual/01-getting-started.md) | [Meet Mochi](docs/manual/02-meet-mochi.md) | [Picking Mochi up](docs/manual/03-picking-mochi-up.md) |
+| [How Mochi is drawn](docs/manual/04-how-mochi-is-drawn.md) | [Chatting](docs/manual/05-chatting.md) | [Settings](docs/manual/06-settings.md) |
+| [The window](docs/manual/07-the-window.md) | [Making a pet](docs/manual/08-making-a-pet.md) | [Development](docs/manual/09-development.md) |
 
-## Run it
+## Controls
 
-```sh
+| Do this | And Mochi… |
+| --- | --- |
+| **Click** | opens or closes the chat bubble (and wakes up, if it was asleep) |
+| **Press and hold** | squishes down, then springs back up when you let go |
+| **Drag** | stretches and wobbles behind your pointer |
+| **Let go in mid-air** | falls, splats and springs back up |
+| **Right-click** | opens the menu: model, pet size, text size, clear chat, quit |
+| <kbd>Enter</kbd> in the bubble | sends your message |
+| <kbd>Esc</kbd> | closes the chat bubble |
+
+## Getting started
+
+### Requirements
+
+- **Linux** with a compositor (GNOME and KDE both have one). Wayland sessions work too, through XWayland.
+- **[Godot 4.7](https://godotengine.org/download)**, the standard (not .NET) build.
+- **[Ollama](https://ollama.com)** with at least one chat model:
+
+  ```bash
+  ollama pull qwen2.5:3b     # small and quick; any chat model works
+  ```
+
+### Run
+
+```bash
+git clone git@github.com:Jarryd-W-Hoffman/desktop-pet.git
+cd desktop-pet
 godot --path .                                   # Ollama on 127.0.0.1:11434
 OLLAMA_HOST=127.0.0.1:11436 godot --path .       # or any other Ollama
 ```
 
-- **Left-click** your pet to open or close the chat (press and hold to squish it). **Esc** closes it.
-- **Drag** your pet anywhere. Let go and it drops back to the floor.
-- **Right-click** to pick a model, change the pet and text size, clear the chat, or quit.
+Mochi appears at the bottom right of your screen, waves, and says hello. Click it to chat.
 
-By default Perch picks the smallest local model it finds (fastest replies, least RAM). Your choice is
-saved in `user://perch.cfg`. Thinking models like qwen3.x are called with `think: false` so replies start
-straight away.
-
-## The pet
-
-Pets are code, not sprites. [`scripts/pet.gd`](scripts/pet.gd) holds what every pet shares (moods,
-blinking, the landing squash, hearts, the sleepy "z"s, the ground shadow), and each pet is a subclass
-that draws itself and poses for the current mood.
-
-```mermaid
-flowchart TD
-  Pet["Pet (pet.gd)<br/>moods · flash · land · hearts · z's · shadow"] --> Slime["Slime (slime.gd)"]
-  Pet -.-> More["your next pet"]
-  Main["main.gd PETS list"] -- "load + new()" --> Slime
-```
-
-The slime is drawn from scratch every frame with `CanvasItem` calls. Its body is one outline: a mochi
-shape with a round dome and a flat, planted bottom. That outline gets squashed, stretched, sheared and
-wobbled. Arms and the drip on top are **bumps pushed out of the same outline**, so they melt into the body
-with no seams:
-
-```text
-for each of 96 points around the body:
-  p = dome on top, flat sag underneath
-  p += wobble(angle, time) * how far up the body it is   # the bottom stays put
-  for each bump (drip, waving arm, happy arms):
-    p += outward * length * cos-shaped falloff near the bump's angle
-  p = squash/stretch, lean, hop, mirror for facing, scale
-fill: triangle fan from a light spot top-left -> mid ring -> edges (deeper toward the bottom)
-then: shine streak + dot, ink outline, face (eyes follow the mouse)
-```
-
-| mood | slime |
-| --- | --- |
-| idle | breathes, wobbles, sways now and then |
-| walk | little hops: stretched in the air, squashed on landing |
-| think / listen | leans back and looks up / leans in |
-| talk, wave, happy | mouth flaps; an arm pops out and waves; hops with both arms up and hearts |
-| sleep | melts into a puddle, eyes closed, z's |
-| fall | stretches as it speeds up, eyes wide, gasping, arms flapping, drip streaming up, speed lines |
-| held | stretches and jiggles |
-
-### Jelly drag
-
-While you hold the pet, a second spring in `Pet` (`_lag`) keeps track of where its mass is. Each frame the
-window moves by `d` with the pointer, and the mass stays behind (`lag -= d`) before springing back. The
-spring is underdamped, so it overshoots and wobbles when you stop, and the lag is capped. While held still
-it sags a little under its own weight.
-
-The slime bends its whole outline (and face) around the point you grabbed. That point stays under the cursor,
-and everything else trails behind by `lag`, more the further it is from the grab, and gets thinner across the
-stretch:
-
-```text
-w     = smoothstep(distance from grab / 1.3 body heights)
-p'    = grab + along + across * (1 - thin * w) + lag * w
-speed -> lag: slow drags barely stretch it, fast ones pull it long (up to 62 px)
-```
-
-Move it up and it stretches down; flick it sideways and it smears the other way. So it can stretch below its
-feet, the window keeps some room under them when it fits. Window managers won't let a window hang below the
-screen, though, so near the floor the window stops at the screen's bottom edge and the pet sits lower inside
-it. Main tracks the pet's *feet* in screen space and places the window around them (`_place_pet()`), so
-falling, walking and dragging never depend on where the window manager actually put the window.
-Perch runs at 60 fps while you hold it (30 otherwise).
-
-### The squish
-
-Landings (bigger the further it fell) and pressing on the pet run a spring in `Pet`. `_squish` is 1 when
-flat as a puddle, 0 at rest and negative when stretched tall. The spring is stiff and well damped going down,
-so it splats instead of easing in. Coming back up it's soft and bouncy, so it overshoots into a tall stretch
-with a little pop off the ground, then wobbles to a stop. All of that comes from the spring, with no keyframes.
-
-```text
-squish(strength):  hold flat at `strength` for 0.05–0.26 s, kick the spring downward
-every frame (240 Hz substeps):
-  target = pressed ? 0.35 : holding ? strength : 0
-  k, damping = target > 0 ? (480, 0.8) : (210, 0.2)        # splat vs. spring
-  v += (-k * (x - target) - c * v) * dt;  x += v * dt
-slime: x > 0  -> flatter and wider, ripples, arms melt in, > < eyes when x > 0.55
-       x < 0  -> taller and thinner, pops up to 10 px, ^ ^ eyes
-```
-
-### Adding a pet
-
-1. Make `scripts/<name>.gd` with `extends Pet`, and call `super()` first in `_init()`.
-2. Draw into `_body`, and override `_pose(mood)`, `local_bounds()`, `_head_pos()` and `_shadow_radius()`.
-3. Give it a `pet_name` and a `description` in `_init()`. The system prompt is built from them
-   ("You are Mochi, a small, squishy, mint-green jelly slime…"), and the chat header, input and greeting
-   use the name. Switching pets starts a fresh chat.
-4. Add it to `PETS` in `scripts/main.gd`. Once there's more than one, the right-click menu offers a choice
-   (saved in `user://perch.cfg`, or `-- --pet=name`).
-
-`tests/run_tests.gd` builds every pet in `PETS`, runs it through every mood, size and facing, and checks
-that it stays inside its bounds.
+By default Desktop Pet picks the **smallest** local model it finds (fastest replies, least memory). Choose another from the right-click menu; your choice is remembered. Thinking models like qwen3 are called with `think: false`, so answers start straight away.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  subgraph Window["transparent window (X11), sized to pet + bubble"]
-    Buddy["Pet<br/>procedural drawing"]
-    Panel["ChatPanel<br/>speech bubble"]
-  end
-  Main["main.gd<br/>walk · drag · fall · sleep"] --> Window
-  Main -- "window_set_mouse_passthrough()" --> X11[(X server)]
-  Panel -- submitted --> Main
-  Main -- chat() --> Ollama["ollama.gd<br/>HTTPClient, NDJSON stream"]
-  Ollama -- token --> Panel
-  Ollama <--> Server[(Ollama /api/chat)]
+    subgraph Window["transparent, always-on-top window (X11)"]
+        Pet["Pet<br/>Mochi, drawn every frame"]
+        Panel["ChatPanel<br/>speech bubble"]
+        Note["note<br/>Hi! / I answered you"]
+    end
+    Main["main.gd<br/>walk · drag · fall · sleep · menu"] --> Window
+    Main -- "window_set_mouse_passthrough()" --> X11[("X server")]
+    Panel -- "submitted" --> Main
+    Main -- "chat()" --> Ollama["ollama.gd<br/>HTTPClient + NDJSON"]
+    Ollama -- "token by token" --> Panel
+    Ollama <--> Server[("Ollama /api/chat")]
 ```
 
-The window is borderless, always on top and per-pixel transparent. Rather than covering the whole screen,
-it is a window just big enough for the pet and the largest bubble, and it physically moves along the
-bottom edge. That keeps compositing cheap.
-**Mouse passthrough** makes everything except the pet (and the bubble, when open) click-through:
+Desktop Pet is a small, borderless, transparent window that's always on top. Rather than covering the whole screen, it's just big enough for Mochi and its chat bubble, and it moves along the bottom of the screen. Everything outside Mochi (and the bubble, when it's open) is **click-through**, so it never gets in your way:
+
+<p align="center">
+    <img src="docs/images/hitbox.png" alt="The Desktop Pet window shown with debug outlines: the dashed window edge, Mochi's click area in green and the orange shape that catches the mouse; with the chat open, the bubble joins it. Everything else in the window is click-through." width="600">
+</p>
 
 ```text
 every frame:
-  poly = menu open  -> whole window
-         chat open  -> bubble rectangle + body below it
-         otherwise  -> octagon around the body
-  if poly changed: DisplayServer.window_set_mouse_passthrough(poly)
+  catch the mouse inside = menu open  -> the whole window
+                           chat open  -> the bubble + Mochi below it
+                           otherwise  -> an octagon around Mochi
+  if that shape changed: DisplayServer.window_set_mouse_passthrough(shape)
 ```
 
-Replies stream token by token. `HTTPRequest` buffers the whole response, so `ollama.gd` polls an
-`HTTPClient` each frame and splits the body into NDJSON lines **as bytes**, so an emoji split across two
-chunks still decodes:
+Mochi is one outline of 96 points that's squashed, stretched, wobbled and bent every frame, then filled with triangles and shaded like jelly. Two springs make it feel physical:
 
 ```text
-on chunk: buffer += chunk
-          for each "\n" in buffer: parse line -> emit message.content
-          keep the unfinished tail for next time
+squish spring  (press, landings)    0 = rest, 1 = puddle, below 0 = stretched tall
+  target = pressed ? 0.35 : just landed ? how hard : 0
+  stiff and well damped going down (a splat), soft and bouncy coming back (a spring)
+
+drag spring    (while you hold it)  where Mochi's weight is, relative to your pointer
+  each frame:  lag -= how far the window moved       # the weight stays behind
+               lag springs back toward a small sag  # and overshoots, so it wobbles
+  each point of the outline moves by lag × (how far it is from where you grabbed it)
 ```
 
-### Linux / Wayland
+<p align="center">
+    <img src="docs/images/wireframe.png" alt="Mochi's wireframe: the outline points in orange and the triangles of its jelly shading, at rest, squished into a puddle, and stretched while dragged up fast." width="900">
+</p>
 
-Wayland doesn't let apps position their own windows or keep them on top, so `project.godot` forces the
-X11 driver (`display_server/driver.linuxbsd="x11"`). Under a Wayland session this runs through XWayland.
-A compositor is needed for transparency (GNOME and KDE both have one).
+[How Mochi is drawn](docs/manual/04-how-mochi-is-drawn.md) goes through all of it, with the maths.
 
-On a HiDPI screen with GNOME's `xwayland-native-scaling`, X11 apps get raw physical pixels and Godot
-doesn't scale itself. That's why the pet and text sizes are menu settings rather than fixed (stored in
-`user://perch.cfg`; override them with `-- --pet-size=0..2 --text-size=0..2`).
+## Your settings on disk
+
+Desktop Pet keeps your choices in Godot's user folder, `~/.local/share/godot/app_userdata/Desktop Pet/settings.cfg`:
+
+```ini
+[settings]
+model="qwen2.5:3b"   ; the model you chose (if it's gone, the smallest one is used)
+pet_size=1           ; 0 small · 1 medium · 2 large
+text_size=1
+pet="Slime"          ; which pet, once there's a choice
+```
+
+Chats aren't saved: closing Desktop Pet forgets the conversation.
+
+## How it's built
+
+| Layer | Technology |
+| --- | --- |
+| Engine | [Godot 4.7](https://godotengine.org), GL Compatibility renderer |
+| Language | GDScript, fully typed |
+| Pets | `Pet` base class plus one script per pet, drawn with `CanvasItem` and `RenderingServer` triangle arrays |
+| AI | [Ollama](https://ollama.com) `/api/chat`, streamed over Godot's `HTTPClient` |
+| Window | X11 (XWayland on Wayland): borderless, transparent, always on top, mouse passthrough |
+| Tests | A headless Godot test runner, `tests/run_tests.gd` |
+
+The code keeps **pure logic** (streaming, model choice, click shapes, conversation trimming) in small static classes in `scripts/core/`, so it can be tested without a window. `main.gd` handles the window and behaviour, `pet.gd` and `slime.gd` the pet, `chat_panel.gd` the bubble and `ollama.gd` the network.
+
+```text
+desktop-pet/
+├── project.godot          ← window flags, X11 driver, 30 fps cap
+├── main.tscn
+├── art/icon.svg
+├── scripts/
+│   ├── main.gd            ← window, walking, dragging, falling, sleep, menu, chat flow
+│   ├── pet.gd             ← what every pet shares: moods, squish and drag springs, hearts, z's
+│   ├── slime.gd           ← Mochi: outline, shading, face, poses
+│   ├── chat_panel.gd      ← the speech bubble
+│   ├── ollama.gd          ← streaming client
+│   └── core/              ← pure helpers: ndjson, models, passthrough, conversation
+├── tests/
+│   ├── run_tests.gd       ← headless tests (221 checks)
+│   └── live_chat.gd       ← smoke test against a real Ollama
+├── tools/screenshots.py   ← regenerates every image in docs/
+└── docs/
+    ├── images/
+    └── manual/
+```
+
+### Why Godot?
+
+Honestly, a game engine isn't the obvious choice for a desktop assistant. Desktop Pet started as a question ("could Godot do a character that's always on screen?") and the answer turned out to be yes, with some caveats.
+
+**What you'd normally reach for:** Electron or Tauri with a transparent window and a canvas, or a native toolkit. They have more guides for desktop features like tray icons, notifications and global shortcuts.
+
+**The trade-offs:**
+
+- **Wayland:** Wayland doesn't let apps place their own windows or keep them on top, so Desktop Pet runs through XWayland. It works on GNOME and KDE, but it's not native Wayland.
+- **High-resolution screens:** on GNOME with native XWayland scaling, Godot draws at raw pixel size. That's why the pet and text sizes are settings.
+- **Desktop features:** Godot has no built-in tray icon or global shortcuts on Linux; they'd need extra work.
+
+**Why it's a good fit anyway:**
+
+- **Drawing and animation are what it's for.** A frame loop, a canvas API, triangle arrays, springs at 240 Hz: Mochi's jelly would be much harder in a web view.
+- **Transparent, click-through windows** are one project setting and one function call (`window_set_mouse_passthrough`).
+- **Small and self-contained:** one engine binary, about 1,900 lines of GDScript, no node_modules.
+- **GDScript, not C#:** C# would need the .NET build of Godot and ship the .NET runtime, adding memory and start-up time to something that runs all day, with no gain at this size.
 
 ## Development
 
-```sh
-godot --headless --path . -s tests/run_tests.gd             # unit tests (NDJSON, model pick, passthrough, ...)
-OLLAMA_HOST=127.0.0.1:11434 godot --headless --path . -s tests/live_chat.gd   # smoke test against real Ollama
-tools/shots.sh                                                              # README screenshots
-tools/shots.sh /tmp/out idle walk:--facing=left sleep                       # one PNG per mood
+```bash
+godot --headless --path . -s tests/run_tests.gd              # all tests (221 checks)
+OLLAMA_HOST=127.0.0.1:11436 godot --headless --path . -s tests/live_chat.gd   # ask a real model who it is
+python3 tools/screenshots.py                                 # regenerate every image in docs/
 ```
 
-Other debug flags: `--mood=sleep|think|talk|wave|happy|walk|fall|held`, `--facing=left`, `--no-wander`, `--squish`, `--drop[=px]` (lifts the pet and lets go), `--drag=vx,vy` (moves it by the top at that speed for 0.4 s).
-`tools/shots.sh` opens real windows, but it makes them unfocusable (through a temporary `override.cfg`)
-so they can't capture your typing.
+The tests cover:
+- **Every script compiles.**
+- **Every pet** builds, poses in every mood at every size facing both ways, squishes, is dragged at full stretch in eight directions, and stays inside its bounds the whole time.
+- **Streaming:** NDJSON split across chunks, including a multibyte character split in two.
+- **Model choice**, **conversation trimming**, the **system prompt** and the **click-through shapes**.
 
-## Ideas for next steps
+| Debug flag (after `--`) | What it does |
+| --- | --- |
+| `--mood=idle\|walk\|listen\|think\|talk\|wave\|happy\|held\|fall\|sleep` | show one mood |
+| `--demo` | open the chat with a sample conversation |
+| `--drop[=px]` · `--squish` · `--press[=s]` | lift and drop · big squish · press and hold |
+| `--drag=vx,vy` | grab it by the top and move it at that speed for 0.4 s |
+| `--wireframe` · `--show-hitbox` | show the outline and triangles · the window, click area and passthrough |
+| `--menu` | open the right-click menu |
+| `--pet-size=0..2` · `--text-size=0..2` · `--pet=slime` · `--facing=left` · `--no-wander` | sizes, pet, direction, stay put |
+| `--shot=file.png --wait=s` | save a screenshot after `s` seconds, then quit |
 
-- Voice: `AudioEffectCapture` → whisper.cpp for input, Piper for output
-- Reminders and timers ("nudge me at 3pm") with a small local helper service for tools
-- Persisted chat history and memory
-- Tray icon / hide from the taskbar
+`tools/screenshots.py` uses those flags to take every picture in this README and the manual from real runs. It makes the windows unfocusable first, so they can't capture your typing.
+
+### Contributing
+
+Pull requests are welcome.
+- Work on a feature branch and keep commits small.
+- Sign off every commit (`git commit -s`), per the [Developer Certificate of Origin](https://developercertificate.org).
+- Each change comes with tests, and `tests/run_tests.gd` should pass before you open a PR. If it changes how something looks, run `tools/screenshots.py` too.
+
+## License
+
+No license has been chosen yet; until then, all rights are reserved.

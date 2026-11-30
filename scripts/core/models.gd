@@ -1,5 +1,5 @@
 class_name Models
-## Chooses which Ollama model Perch talks to.
+## Chooses which Ollama model Desktop Pet talks to.
 
 
 ## Models usable for chat: drops embedding models.

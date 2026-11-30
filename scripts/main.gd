@@ -1,13 +1,18 @@
 extends Node2D
-## Perch's window: a transparent, borderless, always-on-top window that walks
+## Desktop Pet's window: a transparent, borderless, always-on-top window that walks
 ## along the bottom of the screen. Only the pet (and the chat bubble, when
 ## open) catch the mouse; everything else is click-through.
 ##
 ## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
-##   --mood=sleep|think|talk|wave|happy|walk|fall|held  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
+##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
+##   --menu (open the right-click menu)  --press[=s] (press and hold it)
+##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
-const SETTINGS_PATH := "user://perch.cfg"
+const SETTINGS_PATH := "user://settings.cfg"
+const SETTINGS_SECTION := "settings"
+## Where settings lived when the app was called Perch; copied over once.
+const OLD_SETTINGS := ["Perch", "perch.cfg", "perch"]
 const GRAVITY := 2600.0
 const WALK_SPEED := 70.0
 const SLEEP_AFTER := 120.0 ## seconds without interaction
@@ -53,6 +58,7 @@ var _press_window := Vector2i.ZERO
 var _press_feet := Vector2.ZERO
 var _wx := 0.0 ## sub-pixel window x while walking
 var _note_timer := 0.0
+var _hitbox: Node2D ## --show-hitbox overlay
 var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
 var _pet_size := 1
@@ -62,9 +68,10 @@ var _pet_kind := ""
 
 func _ready() -> void:
 	_args = _parse_args()
+	_migrate_settings()
 	var win := get_window()
 	win.transparent_bg = true
-	win.title = "Perch"
+	win.title = "Desktop Pet"
 
 	ollama = Ollama.new()
 	add_child(ollama)
@@ -102,7 +109,7 @@ func _ready() -> void:
 		buddy.mood = {
 			"sleep": Pet.Mood.SLEEP, "think": Pet.Mood.THINK, "talk": Pet.Mood.TALK,
 			"wave": Pet.Mood.WAVE, "happy": Pet.Mood.HAPPY, "walk": Pet.Mood.WALK,
-			"fall": Pet.Mood.FALL, "held": Pet.Mood.HELD,
+			"fall": Pet.Mood.FALL, "held": Pet.Mood.HELD, "listen": Pet.Mood.LISTEN,
 		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
 		buddy.flash(Pet.Mood.WAVE, 3.0)
@@ -118,6 +125,19 @@ func _ready() -> void:
 			_drop())
 	if _args.has("drag"):
 		_debug_drag.call_deferred()
+	if _args.has("menu"):
+		get_tree().create_timer(0.8).timeout.connect(func() -> void: _open_menu(_body_rect().get_center()))
+	if _args.has("press"):
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			buddy.press(true)
+			await get_tree().create_timer(float(_args.press) if str(_args.press).is_valid_float() else 0.6).timeout
+			buddy.press(false))
+	if _args.has("wireframe"):
+		buddy.set("wireframe", true)
+	if _args.has("show-hitbox"):
+		_hitbox = Node2D.new()
+		_hitbox.draw.connect(_draw_hitbox)
+		add_child(_hitbox)
 	if _args.has("squish"):
 		get_tree().create_timer(0.5).timeout.connect(buddy.squish.bind(1.0))
 
@@ -239,7 +259,29 @@ func _update_passthrough() -> void:
 
 # --- behaviour --------------------------------------------------------------
 
+## --show-hitbox: the window's edge, the click area, and the shape that catches the mouse
+## (everything outside it is click-through).
+func _draw_hitbox() -> void:
+	var size := get_viewport_rect().size
+	var edge := Color("6366f1")
+	var corners := [Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]
+	for i in 4:
+		_hitbox.draw_dashed_line(corners[i], corners[(i + 1) % 4], edge, 3.0, 12.0)
+	if _last_passthrough.size() >= 3:
+		_hitbox.draw_colored_polygon(_last_passthrough, Color(0.95, 0.45, 0.2, 0.16))
+		var loop := _last_passthrough.duplicate()
+		loop.append(loop[0])
+		_hitbox.draw_polyline(loop, Color("e8742a"), 3.0, true)
+	var body := _body_rect()
+	_hitbox.draw_rect(body, Color("16a34a"), false, 2.0)
+	var feet := buddy.position
+	_hitbox.draw_line(feet - Vector2(14, 0), feet + Vector2(14, 0), Color("dc2626"), 3.0)
+	_hitbox.draw_line(feet - Vector2(0, 14), feet + Vector2(0, 14), Color("dc2626"), 3.0)
+
+
 func _process(delta: float) -> void:
+	if _hitbox != null:
+		_hitbox.queue_redraw()
 	# 30 fps is plenty for a pet sitting still and saves power; holding it moves the whole
 	# window and stretches the jelly, which needs to be smooth.
 	Engine.max_fps = 60 if _pressed or _falling else 30
@@ -511,7 +553,7 @@ func _rebuild_menu() -> void:
 		menu.set_item_checked(menu.get_item_index(MENU_TEXT + i), i == _text_size)
 	menu.add_separator()
 	menu.add_item("Clear chat", MENU_CLEAR)
-	menu.add_item("Quit Perch", MENU_QUIT)
+	menu.add_item("Quit Desktop Pet", MENU_QUIT)
 
 
 func _open_menu(at: Vector2) -> void:
@@ -568,17 +610,31 @@ func _on_menu(id: int) -> void:
 	_update_passthrough.call_deferred()
 
 
+## Copies the settings saved under the app's old name (Perch), if there are no new ones yet.
+func _migrate_settings() -> void:
+	if FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var old_path := OS.get_user_data_dir().get_base_dir().path_join(OLD_SETTINGS[0]).path_join(OLD_SETTINGS[1])
+	var old := ConfigFile.new()
+	if old.load(old_path) != OK or not old.has_section(OLD_SETTINGS[2]):
+		return
+	var cfg := ConfigFile.new()
+	for key in old.get_section_keys(OLD_SETTINGS[2]):
+		cfg.set_value(SETTINGS_SECTION, key, old.get_value(OLD_SETTINGS[2], key))
+	cfg.save(SETTINGS_PATH)
+
+
 func _load_setting(key: String, fallback: Variant) -> Variant:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		return fallback
-	return cfg.get_value("perch", key, fallback)
+	return cfg.get_value(SETTINGS_SECTION, key, fallback)
 
 
 func _save_setting(key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
-	cfg.set_value("perch", key, value)
+	cfg.set_value(SETTINGS_SECTION, key, value)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -610,9 +666,11 @@ func _debug_drag() -> void:
 	await get_tree().create_timer(0.5).timeout
 	var v: PackedFloat64Array = str(_args.drag).split_floats(",")
 	var win := get_window()
-	var at := _feet
+	var at := _feet - Vector2(0, 160) # picked up first, so there's room to hang below
+	_place_pet(int(at.x - win.size.x * 0.5), at.y)
 	buddy.grab(_body_rect().position + Vector2(_body_rect().size.x * 0.5, 12.0) - buddy.position)
 	buddy.mood = Pet.Mood.HELD
+	buddy.flash(Pet.Mood.HELD, 0.0)
 	_pressed = true # smooth frame rate, and no wandering
 	var t := 0.0
 	while t < 0.4:
@@ -629,9 +687,6 @@ func _take_shot() -> void:
 	await get_tree().create_timer(float(_args.get("wait", "1.0"))).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	# Leave out any empty room under the feet (unless it's being held and may stretch into it).
-	if not _pressed:
-		img = img.get_region(Rect2i(0, 0, img.get_width(), mini(img.get_height(), int(_pet_y) + 6)))
 	var path: String = _args.shot
 	if not path.is_absolute_path():
 		path = ProjectSettings.globalize_path("res://").path_join(path)

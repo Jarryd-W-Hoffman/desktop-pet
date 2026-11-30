@@ -28,6 +28,7 @@ var _eyes := "open"
 var _mouth := "smile"
 var _open := 0.0
 var _look := Vector2.ZERO
+var wireframe := false ## debug: draw the triangles and outline points
 var _streaks := 0.0 ## speed lines while falling, 0..1
 
 
@@ -257,6 +258,10 @@ func _draw_slime() -> void:
 		var j := (i + 1) % N
 		tris.append_array([0, 1 + i, 1 + j, 1 + i, 1 + j, 1 + N + j, 1 + i, 1 + N + j, 1 + N + i])
 	RenderingServer.canvas_item_add_triangle_array(_body.get_canvas_item(), tris, verts, cols)
+	if wireframe:
+		for t in range(0, tris.size(), 3):
+			var tri := PackedVector2Array([verts[tris[t]], verts[tris[t + 1]], verts[tris[t + 2]], verts[tris[t]]])
+			_body.draw_polyline(tri, Color(0.1, 0.3, 0.35, 0.18), 1.0, true)
 
 	# Shine: a soft streak and a dot on the upper left.
 	_fill(_ellipse(Vector2(-0.47 * W, -0.7 * H), 11.0, 5.5, -0.65, true), SHINE)
@@ -266,6 +271,10 @@ func _draw_slime() -> void:
 	outline.append(pts[0])
 	_body.draw_polyline(outline, INK, 3.6 * pet_scale, true)
 	_draw_face()
+	if wireframe:
+		for i in range(0, pts.size(), 2):
+			_body.draw_circle(pts[i], 1.8 * pet_scale, Color("e8742a"), true, -1.0, true)
+		_body.draw_circle(verts[0], 4.0 * pet_scale, Color("6366f1"), true, -1.0, true)
 	if _streaks > 0.0:
 		_draw_streaks()
 
