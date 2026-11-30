@@ -146,8 +146,16 @@ def drag() -> None:
 
 
 def sizes() -> None:
+    # Each size has its own window size, so crop each one, then line their feet up.
     frames = [shot("--mood=idle", f"--pet-size={i}", wait=1.0) for i in range(3)]
-    save(strip(frames, ["Small", "Medium", "Large"]), "sizes")
+    crops = [f.crop(union_box([f])) for f in frames]
+    w, h = max(c.width for c in crops), max(c.height for c in crops)
+    cells = []
+    for c in crops:
+        cell = Image.new("RGBA", (w, h))
+        cell.alpha_composite(c, ((w - c.width) // 2, h - c.height))
+        cells.append(cell)
+    save(strip(cells, ["Small", "Medium", "Large"]), "sizes")
 
 
 def menu() -> None:

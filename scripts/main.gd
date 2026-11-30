@@ -648,7 +648,8 @@ func _debug_drag() -> void:
 	await get_tree().create_timer(0.5).timeout
 	var v: PackedFloat64Array = str(_args.drag).split_floats(",")
 	var win := get_window()
-	var at := _feet
+	var at := _feet - Vector2(0, 160) # picked up first, so there's room to hang below
+	_place_pet(int(at.x - win.size.x * 0.5), at.y)
 	buddy.grab(_body_rect().position + Vector2(_body_rect().size.x * 0.5, 12.0) - buddy.position)
 	buddy.mood = Pet.Mood.HELD
 	buddy.flash(Pet.Mood.HELD, 0.0)
