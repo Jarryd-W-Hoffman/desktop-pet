@@ -122,10 +122,18 @@ func _pose(m: Mood) -> void:
 			_bumps.append([-0.45 + sin(_t * 13.0) * 0.18, 20.0, 0.3])
 			_bumps.append([PI + 0.45 - sin(_t * 13.0) * 0.18, 20.0, 0.3])
 
-	# A landing makes it splat, then jiggle.
-	_sx *= 1.0 + _squash * 0.24
-	_sy *= 1.0 - _squash * 0.26
-	_wob += _squash * 3.5
+	# Speed stretches it along the way it's moving...
+	var speed := clampf(velocity.length() / 3000.0, 0.0, 1.0)
+	if speed > 0.0:
+		var along := absf(velocity.normalized().y) # 1 = vertical
+		var st := speed * 0.22
+		_sy *= 1.0 + st * along - st * 0.5 * (1.0 - along)
+		_sx *= 1.0 + st * (1.0 - along) - st * 0.5 * along
+		_wob += speed * 2.0
+	# ...a landing makes it splat, a wall squishes it sideways, and both make it jiggle.
+	_sx *= (1.0 + _squash * 0.24) * (1.0 - _wall_squash * 0.22)
+	_sy *= (1.0 - _squash * 0.26) * (1.0 + _wall_squash * 0.14)
+	_wob += (_squash + _wall_squash) * 3.5
 	drip[0] += _lean * 1.5
 	if _eyes == "open" and _blink > 0.0:
 		_eyes = "closed"

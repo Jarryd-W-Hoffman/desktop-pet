@@ -16,7 +16,7 @@ OLLAMA_HOST=127.0.0.1:11436 godot --path .       # or any other Ollama
 ```
 
 - **Left-click** Perch to open or close the chat. **Esc** closes it.
-- **Drag** Perch anywhere. Let go and it drops back to the floor.
+- **Drag** your pet anywhere, or **throw** it: it flies, bounces off the screen edges and floor, and slides to a stop.
 - **Right-click** to pick a model, change the pet and text size, clear the chat, or quit.
 
 By default Perch picks the smallest local model it finds (fastest replies, least RAM). Your choice is
@@ -113,6 +113,27 @@ on chunk: buffer += chunk
           keep the unfinished tail for next time
 ```
 
+### Throwing
+
+While you drag, Perch keeps the last ~80 ms of pointer positions. On release, their average speed becomes
+the throw. From then on the *window* is the physics body ([`scripts/core/toss.gd`](scripts/core/toss.gd)).
+Its walls are the screen edges measured against the pet itself, not the bigger window, so the window can hang
+off-screen (X11 allows that):
+
+```text
+every frame while flying:
+  on the floor and still?  slide: vx -> 0 by friction
+  otherwise                vy += gravity; v *= air drag
+  pos += v * dt
+  hit a side   -> vx = -vx * 0.55, pet.hit_wall(speed)    # squishes sideways
+  hit the top  -> vy =  |vy| * 0.55
+  hit floor    -> fast: vy = -vy * 0.42 (bounce), slow: land; pet.land(speed)   # splats
+  resting when on the floor with no bounce and |vx| < 15
+```
+
+The pet gets `velocity` too, and the slime stretches along it. Opening the chat slides the window back on
+screen so the bubble fits.
+
 ### Linux / Wayland
 
 Wayland doesn't let apps position their own windows or keep them on top, so `project.godot` forces the
@@ -132,7 +153,8 @@ tools/shots.sh                                                              # RE
 tools/shots.sh /tmp/out idle walk:--facing=left sleep                       # one PNG per mood
 ```
 
-Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--facing=left`, `--no-wander`.
+Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--facing=left`, `--no-wander`, `--pet=slime`,
+`--throw=vx,vy` (throws the pet from mid-screen and prints each bounce).
 `tools/shots.sh` opens real windows, but it makes them unfocusable (through a temporary `override.cfg`)
 so they can't capture your typing.
 

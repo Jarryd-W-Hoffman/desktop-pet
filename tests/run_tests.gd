@@ -19,6 +19,7 @@ func _init() -> void:
 	test_models()
 	test_conversation()
 	test_passthrough()
+	test_toss()
 	print("%d checks, %d failed" % [checks, failures])
 	if failures == 0:
 		print("ALL TESTS PASSED")
@@ -58,6 +59,20 @@ func test_pets() -> void:
 							if not bounds.has_point((pet as Slime)._xf(p)):
 								out += 1
 						check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
+			# Flung as hard as possible, splatting on the floor and a wall at once.
+			for v in [Vector2(0, -Toss.MAX_THROW), Vector2(Toss.MAX_THROW, 0)]:
+				pet.mood = Pet.Mood.HELD
+				pet.velocity = v
+				pet.land(1.0)
+				pet.hit_wall(1.0)
+				pet._process(0.0)
+				if pet is Slime:
+					var out := 0
+					for p in (pet as Slime)._outline():
+						if not bounds.has_point((pet as Slime)._xf(p)):
+							out += 1
+					check(out == 0, "%s thrown %s at %.2f stays in bounds (%d points out)" % [kind, v, size, out])
+			pet.velocity = Vector2.ZERO
 		pet.free()
 
 
@@ -115,6 +130,38 @@ func test_conversation() -> void:
 	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "hi"}], prompt))
 	check(body.model == "m" and body.stream == true and body.think == false, "body flags")
 	check(body.messages[0].role == "system" and body.messages[0].content == prompt and body.messages[1].content == "hi", "system prompt first")
+
+
+func test_toss() -> void:
+	var box := Rect2(0, 0, 1000, 800) # floor at y = 800
+	var samples := [{"t": 0.0, "p": Vector2(0, 0)}, {"t": 0.05, "p": Vector2(50, -25)}]
+	check(Toss.release_velocity(samples) == Vector2(1000, -500), "throw speed from pointer samples")
+	check(Toss.release_velocity([{"t": 0.0, "p": Vector2.ZERO}, {"t": 0.01, "p": Vector2(1000, 0)}]).length() <= Toss.MAX_THROW, "throw speed capped")
+	check(Toss.release_velocity([]) == Vector2.ZERO, "no samples, no throw")
+
+	# Thrown up and right from mid-air: it should hit the wall, bounce, and come to rest on the floor.
+	var pos := Vector2(500, 400)
+	var vel := Vector2(3000, -1200)
+	var walls := 0
+	var floors := 0
+	var rested := false
+	for i in 1200:
+		var r := Toss.step(pos, vel, 1.0 / 60.0, box)
+		pos = r.pos
+		vel = r.vel
+		if not box.grow(0.01).has_point(pos):
+			check(false, "stays in the box (left it at %s)" % pos)
+		walls += int(r.wall > 0.0)
+		floors += int(r.floor > 0.0)
+		if r.resting:
+			rested = true
+			break
+	check(walls >= 1, "bounced off the wall")
+	check(floors >= 2, "bounced on the floor before settling (%d hits)" % floors)
+	check(rested and pos.y == box.end.y and vel == Vector2.ZERO, "comes to rest on the floor")
+
+	var gentle := Toss.step(Vector2(10, 800), Vector2.ZERO, 1.0 / 60.0, box)
+	check(gentle.resting, "already on the floor and still: resting")
 
 
 func test_passthrough() -> void:

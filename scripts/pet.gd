@@ -17,6 +17,10 @@ var mood := Mood.IDLE
 var facing := 1.0 ## 1 = right, -1 = left
 ## Where the mouse is, in this node's local space. The eyes follow it.
 var look_at_point := Vector2.ZERO
+## How fast the pet is being dragged or flying, in screen px/s. Pets can stretch with it.
+var velocity := Vector2.ZERO
+## Off the floor (held or flying): no ground shadow under it.
+var in_air := false
 var pet_scale := 1.15:
 	set(v):
 		if not is_equal_approx(v, pet_scale):
@@ -32,6 +36,7 @@ var _blink := 0.0
 var _next_blink := 3.0
 var _sway := 0.0
 var _squash := 0.0
+var _wall_squash := 0.0
 var _flash_mood := Mood.IDLE
 var _flash_time := 0.0
 var _hearts: Array = [] ## {pos, vel, life, size}
@@ -52,8 +57,14 @@ func flash(m: Mood, seconds: float) -> void:
 	_flash_time = seconds
 
 
-func land() -> void:
-	_squash = 1.0
+## Hit the floor; `strength` 0..1 is how hard.
+func land(strength := 1.0) -> void:
+	_squash = maxf(_squash, clampf(strength, 0.0, 1.0))
+
+
+## Hit a screen edge; `strength` 0..1 is how hard.
+func hit_wall(strength := 1.0) -> void:
+	_wall_squash = maxf(_wall_squash, clampf(strength, 0.0, 1.0))
 
 
 func shown_mood() -> Mood:
@@ -89,6 +100,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_flash_time = maxf(0.0, _flash_time - delta)
 	_squash = move_toward(_squash, 0.0, delta * 3.5)
+	_wall_squash = move_toward(_wall_squash, 0.0, delta * 3.5)
 	_blink = maxf(0.0, _blink - delta)
 	_sway = maxf(0.0, _sway - delta)
 	_next_blink -= delta
@@ -122,6 +134,8 @@ func _update_hearts(delta: float) -> void:
 
 
 func _draw_shadow() -> void:
+	if in_air:
+		return
 	_shadow.draw_set_transform(Vector2(0, -1), 0, Vector2(1, 0.16))
 	_shadow.draw_circle(Vector2.ZERO, _shadow_radius(), Color(0.3, 0.3, 0.45, 0.28))
 
