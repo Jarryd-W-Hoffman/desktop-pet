@@ -242,17 +242,25 @@ func _draw_slime() -> void:
 	# Jelly shading: a fan from a light spot up and to the left, through a mid
 	# ring, out to edges that get deeper toward the bottom.
 	var lc := Vector2(-0.24 * W * facing, -0.62 * H)
-	var centre := _xf(lc)
+	# Built as explicit triangles: a drag can bend a slice into a shape Godot's polygon
+	# triangulation rejects, which would leave holes (and log errors).
+	var verts := PackedVector2Array([_xf(lc)]) # 0: centre, 1..N: mid ring, N+1..2N: edge
+	var cols := PackedColorArray([LIGHT])
+	for i in N:
+		verts.append(_xf(lc.lerp(rest[i], 0.55)))
+		cols.append(BASE)
+	for i in N:
+		verts.append(pts[i])
+		cols.append(_edge(rest[i]))
+	var tris := PackedInt32Array()
 	for i in N:
 		var j := (i + 1) % N
-		var ri := _xf(lc.lerp(rest[i], 0.55))
-		var rj := _xf(lc.lerp(rest[j], 0.55))
-		_body.draw_polygon(PackedVector2Array([centre, ri, rj]), PackedColorArray([LIGHT, BASE, BASE]))
-		_body.draw_polygon(PackedVector2Array([ri, rj, pts[j], pts[i]]), PackedColorArray([BASE, BASE, _edge(rest[j]), _edge(rest[i])]))
+		tris.append_array([0, 1 + i, 1 + j, 1 + i, 1 + j, 1 + N + j, 1 + i, 1 + N + j, 1 + N + i])
+	RenderingServer.canvas_item_add_triangle_array(_body.get_canvas_item(), tris, verts, cols)
 
 	# Shine: a soft streak and a dot on the upper left.
-	_body.draw_colored_polygon(_ellipse(Vector2(-0.47 * W, -0.7 * H), 11.0, 5.5, -0.65, true), SHINE)
-	_body.draw_colored_polygon(_ellipse(Vector2(-0.27 * W, -0.86 * H), 3.2, 3.2, 0.0, true), SHINE)
+	_fill(_ellipse(Vector2(-0.47 * W, -0.7 * H), 11.0, 5.5, -0.65, true), SHINE)
+	_fill(_ellipse(Vector2(-0.27 * W, -0.86 * H), 3.2, 3.2, 0.0, true), SHINE)
 
 	var outline := pts.duplicate()
 	outline.append(pts[0])
@@ -275,6 +283,26 @@ func _draw_streaks() -> void:
 		_body.draw_line(Vector2(x, y0), Vector2(x, y0 - length), c, 2.4 * k, true)
 
 
+## Fills a shape (roughly convex, any orientation) as a triangle fan from its middle,
+## so a squashed or bent shape still draws instead of failing triangulation.
+func _fill(points: PackedVector2Array, color: Color) -> void:
+	if points.size() < 3:
+		return
+	var mid := Vector2.ZERO
+	for p in points:
+		mid += p
+	var verts := points.duplicate()
+	verts.append(mid / points.size())
+	var c := verts.size() - 1
+	var tris := PackedInt32Array()
+	for i in points.size():
+		tris.append_array([c, i, (i + 1) % points.size()])
+	var cols := PackedColorArray()
+	cols.resize(verts.size())
+	cols.fill(color)
+	RenderingServer.canvas_item_add_triangle_array(_body.get_canvas_item(), tris, verts, cols)
+
+
 func _edge(p: Vector2) -> Color:
 	return BASE.lerp(DEEP, clampf((p.y + H * 0.5) / (H * 0.5), 0.0, 1.0) * 0.85)
 
@@ -284,18 +312,18 @@ func _draw_face() -> void:
 	var ey := -H * 0.43
 	for side in [-1.0, 1.0]:
 		var e := Vector2(FACE_X + side * 19.0, ey)
-		_body.draw_colored_polygon(_ellipse(e + Vector2(side * 10.5, 13.0), 8.0, 4.5, 0.0), BLUSH)
+		_fill(_ellipse(e + Vector2(side * 10.5, 13.0), 8.0, 4.5, 0.0), BLUSH)
 		match _eyes:
 			"open":
 				var at := e + _look * 2.6
-				_body.draw_colored_polygon(_ellipse(at, 7.4, 9.4, 0.0), INK)
+				_fill(_ellipse(at, 7.4, 9.4, 0.0), INK)
 				var hl := _xf(at) + Vector2(-2.2, -3.6) * k
 				_body.draw_circle(hl, 3.0 * k, Color.WHITE, true, -1.0, true)
 				_body.draw_circle(_xf(at) + Vector2(2.4, 3.6) * k, 1.4 * k, Color(1, 1, 1, 0.8), true, -1.0, true)
 			"wide": # shocked: white eyes, small pupils
 				var at := e + Vector2(0, -1)
 				var white := _ellipse(at, 7.8, 9.6, 0.0)
-				_body.draw_colored_polygon(white, Color.WHITE)
+				_fill(white, Color.WHITE)
 				white.append(white[0])
 				_body.draw_polyline(white, INK, 2.2 * k, true)
 				var pupil := _xf(at + _look * 3.2)
@@ -319,8 +347,8 @@ func _draw_face() -> void:
 		for i in 13:
 			var a := PI * i / 12.0
 			mouth.append(_xf(m + Vector2(-cos(a) * rx, -1 + sin(a) * ry)))
-		_body.draw_colored_polygon(mouth, MOUTH)
-		_body.draw_colored_polygon(_ellipse(m + Vector2(0, ry * 0.55), rx * 0.55, ry * 0.4, 0.0), TONGUE)
+		_fill(mouth, MOUTH)
+		_fill(_ellipse(m + Vector2(0, ry * 0.55), rx * 0.55, ry * 0.4, 0.0), TONGUE)
 		mouth.append(mouth[0])
 		_body.draw_polyline(mouth, INK, 2.4 * k, true)
 	else:
@@ -331,11 +359,11 @@ func _draw_face() -> void:
 				_body.draw_polyline(_arc(m + Vector2(0, -2), 4.0, 0.5, PI - 0.5), INK, 2.4 * k, true)
 			"O": # a gasp
 				var o := _ellipse(m + Vector2(0, -1), 4.4, 5.8, 0.0)
-				_body.draw_colored_polygon(o, MOUTH)
+				_fill(o, MOUTH)
 				o.append(o[0])
 				_body.draw_polyline(o, INK, 2.2 * k, true)
 			"o":
-				_body.draw_colored_polygon(_ellipse(m + Vector2(2, 0), 3.6, 4.4, 0.0), MOUTH)
+				_fill(_ellipse(m + Vector2(2, 0), 3.6, 4.4, 0.0), MOUTH)
 
 
 ## Points of an ellipse in rest space, transformed. `lit` = placed in screen space (see _xs).
