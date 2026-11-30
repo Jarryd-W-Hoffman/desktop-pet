@@ -80,7 +80,10 @@ speed -> lag: slow drags barely stretch it, fast ones pull it long (up to 62 px)
 ```
 
 Move it up and it stretches down; flick it sideways and it smears the other way. So it can stretch below its
-feet, the window keeps some room under them, which hangs off the bottom of the screen and is click-through.
+feet, the window keeps some room under them when it fits. Window managers won't let a window hang below the
+screen, though, so near the floor the window stops at the screen's bottom edge and the pet sits lower inside
+it. Main tracks the pet's *feet* in screen space and places the window around them (`_place_pet()`), so
+falling, walking and dragging never depend on where the window manager actually put the window.
 Perch runs at 60 fps while you hold it (30 otherwise).
 
 ### The squish
