@@ -150,7 +150,7 @@ tools/shots.sh                                                              # RE
 tools/shots.sh /tmp/out idle walk:--facing=left sleep                       # one PNG per mood
 ```
 
-Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--facing=left`, `--no-wander`.
+Other debug flags: `--mood=sleep|think|talk|wave|happy|walk|fall|held`, `--facing=left`, `--no-wander`, `--squish`, `--drop[=px]` (lifts the pet and lets go).
 `tools/shots.sh` opens real windows, but it makes them unfocusable (through a temporary `override.cfg`)
 so they can't capture your typing.
 
