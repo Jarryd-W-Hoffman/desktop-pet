@@ -37,6 +37,16 @@ var _squish_v := 0.0
 var _squish_depth := 0.0 ## how flat to hold it while _squish_hold runs
 var _squish_hold := 0.0
 var _pressed_down := false
+## Jelly drag: while held, the body lags behind the grab point on a wobbly spring.
+## `_lag` is where the body's mass is relative to rest, in local px.
+const LAG_STIFFNESS := 230.0
+const LAG_DAMPING := 0.3 ## fraction of critical damping: low = wobbly
+const LAG_MAX := 62.0 ## px at pet_scale 1, so a fast flick can't tear it apart
+const SAG := 10.0 ## px it droops under its own weight while held still
+var _lag := Vector2.ZERO
+var _lag_v := Vector2.ZERO
+var _grab := Vector2.ZERO ## the held point, in local space
+var _held := false
 var _mood_t := 0.0 ## seconds the shown mood has been showing
 var _last_shown := Mood.IDLE
 var _flash_mood := Mood.IDLE
@@ -109,6 +119,52 @@ func local_bounds() -> Rect2:
 	return Rect2()
 
 
+## The part that catches clicks (and that the chat bubble sits above). Usually the body at
+## rest, tighter than local_bounds(), which also covers stretches, hops and the drag.
+func click_rect() -> Rect2:
+	return local_bounds()
+
+
+## Picked up by the mouse at `at` (local space).
+func grab(at: Vector2) -> void:
+	_grab = at
+	_held = true
+
+
+func let_go() -> void:
+	_held = false
+
+
+## The window moved by `d` px while held: the body's mass stays behind for a moment.
+func drag_moved(d: Vector2) -> void:
+	_lag -= d
+	_clamp_lag()
+
+
+func _clamp_lag() -> void:
+	var limit := LAG_MAX * pet_scale
+	if _lag.length() > limit:
+		var dir := _lag.normalized()
+		_lag = dir * limit
+		var out := _lag_v.dot(dir)
+		if out > 0.0:
+			_lag_v -= dir * out
+
+
+func _update_lag(delta: float) -> void:
+	var target := Vector2(0, SAG * pet_scale) if _held else Vector2.ZERO
+	var c := 2.0 * sqrt(LAG_STIFFNESS) * LAG_DAMPING
+	var steps := maxi(1, ceili(delta * 240.0))
+	var dt := delta / steps
+	for i in steps:
+		_lag_v += (-LAG_STIFFNESS * (_lag - target) - c * _lag_v) * dt
+		_lag += _lag_v * dt
+	_clamp_lag()
+	if not _held and _lag.length() < 0.05 and _lag_v.length() < 0.5:
+		_lag = Vector2.ZERO
+		_lag_v = Vector2.ZERO
+
+
 ## Called when pet_scale changes.
 func _rescale() -> void:
 	pass
@@ -137,6 +193,7 @@ func _process(delta: float) -> void:
 		_last_shown = shown_mood()
 		_mood_t = 0.0
 	_update_squish(delta)
+	_update_lag(delta)
 	_blink = maxf(0.0, _blink - delta)
 	_sway = maxf(0.0, _sway - delta)
 	_next_blink -= delta

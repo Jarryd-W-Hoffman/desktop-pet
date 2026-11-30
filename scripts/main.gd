@@ -5,6 +5,7 @@ extends Node2D
 ##
 ## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
+##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
 
 const SETTINGS_PATH := "user://perch.cfg"
 const GRAVITY := 2600.0
@@ -114,6 +115,8 @@ func _ready() -> void:
 			var w := get_window()
 			w.position.y -= int(_args.drop) if str(_args.drop).is_valid_int() else 700
 			_drop())
+	if _args.has("drag"):
+		_debug_drag.call_deferred()
 	if _args.has("squish"):
 		get_tree().create_timer(0.5).timeout.connect(buddy.squish.bind(1.0))
 
@@ -168,7 +171,7 @@ func _apply_sizes(first: bool = false) -> void:
 
 func _layout() -> void:
 	var size := get_viewport_rect().size
-	buddy.position = Vector2(size.x * 0.5, size.y - 6)
+	buddy.position = Vector2(size.x * 0.5, size.y - 6 - _hang())
 	var body := _body_rect()
 	if panel.visible:
 		panel.position = Vector2((size.x - panel.size.x) * 0.5, body.position.y - panel.size.y - 14.0 * panel.ui_scale)
@@ -178,8 +181,14 @@ func _layout() -> void:
 	_update_passthrough()
 
 
+## How far below its feet the pet can stretch (when dragged upward). The window keeps that
+## much room under the feet; on the floor it hangs off the bottom of the screen.
+func _hang() -> float:
+	return maxf(0.0, buddy.local_bounds().end.y - 4.0)
+
+
 func _body_rect() -> Rect2:
-	var r := buddy.local_bounds()
+	var r := buddy.click_rect()
 	r.position += buddy.position
 	return r
 
@@ -188,7 +197,7 @@ func _place_on_floor(center: bool) -> void:
 	var win := get_window()
 	var screen := DisplayServer.window_get_current_screen()
 	_usable = DisplayServer.screen_get_usable_rect(screen)
-	_floor_y = _usable.end.y - win.size.y
+	_floor_y = _usable.end.y - win.size.y + int(_hang())
 	if center:
 		win.position = Vector2i(_usable.end.x - win.size.x - 80, _floor_y)
 	_wx = win.position.x
@@ -210,6 +219,9 @@ func _update_passthrough() -> void:
 # --- behaviour --------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	# 30 fps is plenty for a pet sitting still and saves power; holding it moves the whole
+	# window and stretches the jelly, which needs to be smooth.
+	Engine.max_fps = 60 if _pressed or _falling else 30
 	var win := get_window()
 	var mouse := DisplayServer.mouse_get_position()
 	buddy.look_at_point = Vector2(mouse - win.position) - buddy.position
@@ -221,7 +233,9 @@ func _process(delta: float) -> void:
 			_update_passthrough()
 
 	if _dragging:
+		var before := win.position
 		win.position = _press_window + (mouse - _press_mouse)
+		buddy.drag_moved(Vector2(win.position - before))
 		return
 
 	if _falling:
@@ -281,6 +295,7 @@ func _input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and on_body:
 				buddy.press(true)
+				buddy.grab(mb.position - buddy.position)
 				_pressed = true
 				_dragging = false
 				_press_mouse = DisplayServer.mouse_get_position()
@@ -289,6 +304,7 @@ func _input(event: InputEvent) -> void:
 			elif not mb.pressed and _pressed:
 				_pressed = false
 				buddy.press(false)
+				buddy.let_go()
 				if _dragging:
 					_dragging = false
 					_drop()
@@ -567,10 +583,31 @@ func _demo() -> void:
 	buddy.mood = Pet.Mood.TALK
 
 
+func _debug_drag() -> void:
+	await get_tree().create_timer(0.5).timeout
+	var v: PackedFloat64Array = str(_args.drag).split_floats(",")
+	var win := get_window()
+	var at := Vector2(win.position)
+	buddy.grab(_body_rect().position + Vector2(_body_rect().size.x * 0.5, 12.0) - buddy.position)
+	buddy.mood = Pet.Mood.HELD
+	_pressed = true # smooth frame rate, and no wandering
+	var t := 0.0
+	while t < 0.4:
+		var dt := get_process_delta_time()
+		t += dt
+		var before := win.position
+		at += Vector2(v[0], v[1]) * dt
+		win.position = Vector2i(at.round())
+		buddy.drag_moved(Vector2(win.position - before))
+		await get_tree().process_frame
+
+
 func _take_shot() -> void:
 	await get_tree().create_timer(float(_args.get("wait", "1.0"))).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
+	# Leave out the room under the feet that, on screen, hangs off the bottom edge.
+	img = img.get_region(Rect2i(0, 0, img.get_width(), img.get_height() - int(_hang())))
 	var path: String = _args.shot
 	if not path.is_absolute_path():
 		path = ProjectSettings.globalize_path("res://").path_join(path)

@@ -42,7 +42,12 @@ You're cheerful and a bit bouncy, but you keep your help clear and useful."""
 
 func local_bounds() -> Rect2:
 	var k := pet_scale
-	return Rect2(-120 * k, -156 * k, 240 * k, 160 * k)
+	return Rect2(-128 * k, -170 * k, 256 * k, 232 * k)
+
+
+func click_rect() -> Rect2:
+	var k := pet_scale
+	return Rect2(-74 * k, -110 * k, 148 * k, 114 * k)
 
 
 func _head_pos() -> Vector2:
@@ -103,11 +108,12 @@ func _pose(m: Mood) -> void:
 			_wob = 0.5
 			drip[1] = 6.0
 		Mood.HELD:
-			_sy = 1.16 + sin(_t * 13.0) * 0.04
-			_sx = 0.88 - sin(_t * 13.0) * 0.03
+			# The drag spring does the stretching; just look delighted.
+			_sy = 1.03
+			_sx = 0.98
 			_eyes = "happy"
 			talk = true
-			_wob = 2.5
+			_wob = 1.6
 		Mood.WAVE:
 			# Pushes a little arm out of its side and waves it.
 			_bumps.append([-0.55 + sin(_t * 10.0) * 0.32, 30.0, 0.34])
@@ -180,7 +186,24 @@ func _pose(m: Mood) -> void:
 ## Rest-shape point (facing right, pixels at scale 1) -> this node's local space.
 func _xf(p: Vector2) -> Vector2:
 	var q := Vector2(p.x * _sx - _lean * p.y, p.y * _sy + _hop)
-	return Vector2(q.x * facing, q.y) * pet_scale
+	var out := Vector2(q.x * facing, q.y) * pet_scale
+	if _lag != Vector2.ZERO:
+		out = _jelly(out)
+	return out
+
+
+## Drag deformation (local space): the grabbed point stays put, everything else trails
+## behind by `_lag`, more the further it is from the grab, and thins across the stretch.
+func _jelly(p: Vector2) -> Vector2:
+	var rel := p - _grab
+	var w := clampf(rel.length() / (1.3 * H * pet_scale), 0.0, 1.0)
+	w = w * w * (3.0 - 2.0 * w)
+	var length := _lag.length()
+	var dir := _lag / length
+	var along := rel.dot(dir)
+	var across := rel - dir * along
+	var thin := minf(0.3, length / (W * pet_scale) * 0.45) * w
+	return _grab + dir * along + across * (1.0 - thin) + _lag * w
 
 
 ## Like _xf, for things lit from the screen's top-left whichever way it faces.

@@ -62,6 +62,27 @@ then: shine streak + dot, ink outline, face (eyes follow the mouse)
 | fall | stretches as it speeds up, eyes wide, gasping, arms flapping, drip streaming up, speed lines |
 | held | stretches and jiggles |
 
+### Jelly drag
+
+While you hold the pet, a second spring in `Pet` (`_lag`) keeps track of where its mass is. Each frame the
+window moves by `d` with the pointer, and the mass stays behind (`lag -= d`) before springing back. The
+spring is underdamped, so it overshoots and wobbles when you stop, and the lag is capped. While held still
+it sags a little under its own weight.
+
+The slime bends its whole outline (and face) around the point you grabbed. That point stays under the cursor,
+and everything else trails behind by `lag`, more the further it is from the grab, and gets thinner across the
+stretch:
+
+```text
+w     = smoothstep(distance from grab / 1.3 body heights)
+p'    = grab + along + across * (1 - thin * w) + lag * w
+speed -> lag: slow drags barely stretch it, fast ones pull it long (up to 62 px)
+```
+
+Move it up and it stretches down; flick it sideways and it smears the other way. So it can stretch below its
+feet, the window keeps some room under them, which hangs off the bottom of the screen and is click-through.
+Perch runs at 60 fps while you hold it (30 otherwise).
+
 ### The squish
 
 Landings (bigger the further it fell) and pressing on the pet run a spring in `Pet`. `_squish` is 1 when
@@ -150,7 +171,7 @@ tools/shots.sh                                                              # RE
 tools/shots.sh /tmp/out idle walk:--facing=left sleep                       # one PNG per mood
 ```
 
-Other debug flags: `--mood=sleep|think|talk|wave|happy|walk|fall|held`, `--facing=left`, `--no-wander`, `--squish`, `--drop[=px]` (lifts the pet and lets go).
+Other debug flags: `--mood=sleep|think|talk|wave|happy|walk|fall|held`, `--facing=left`, `--no-wander`, `--squish`, `--drop[=px]` (lifts the pet and lets go), `--drag=vx,vy` (moves it by the top at that speed for 0.4 s).
 `tools/shots.sh` opens real windows, but it makes them unfocusable (through a temporary `override.cfg`)
 so they can't capture your typing.
 

@@ -58,6 +58,26 @@ func test_pets() -> void:
 							if not bounds.has_point((pet as Slime)._xf(p)):
 								out += 1
 						check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
+			# Dragged as fast as it goes in every direction, held by the top or the middle.
+			for m in [Pet.Mood.HELD, Pet.Mood.FALL]:
+				pet.mood = m
+				for grab_y in [-0.95, -0.5]:
+					pet.grab(Vector2(0, grab_y * 90.0 * size))
+					for i in 8:
+						pet._lag = Vector2.from_angle(TAU * i / 8.0) * Pet.LAG_MAX * size
+						pet._lag_v = Vector2.ZERO
+						pet._process(0.0)
+						if pet is Slime:
+							var out := 0
+							for p in (pet as Slime)._outline():
+								if not bounds.has_point((pet as Slime)._xf(p)):
+									out += 1
+							check(out == 0, "%s dragged %s (grab %.2f, %s) at %.2f stays in bounds (%d out)" % [kind, pet._lag.round(), grab_y, Pet.Mood.keys()[m], size, out])
+				pet.let_go()
+				for i in 200:
+					pet._process(1.0 / 60.0)
+				check(pet._lag == Vector2.ZERO, "%s springs back after being let go" % kind)
+			check(pet.local_bounds().encloses(pet.click_rect()), "%s click area is inside its bounds" % kind)
 			# A full squish, all the way through the splat, hold and spring back.
 			for m in [Pet.Mood.IDLE, Pet.Mood.HELD, Pet.Mood.HAPPY]:
 				pet.mood = m
