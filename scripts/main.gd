@@ -4,7 +4,7 @@ extends Node2D
 ## open) catch the mouse; everything else is click-through.
 ##
 ## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
-##   --mood=sleep|think|talk|wave|happy|walk  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)
+##   --mood=sleep|think|talk|wave|happy|walk|fall|held  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 
 const SETTINGS_PATH := "user://perch.cfg"
 const GRAVITY := 2600.0
@@ -99,6 +99,7 @@ func _ready() -> void:
 		buddy.mood = {
 			"sleep": Pet.Mood.SLEEP, "think": Pet.Mood.THINK, "talk": Pet.Mood.TALK,
 			"wave": Pet.Mood.WAVE, "happy": Pet.Mood.HAPPY, "walk": Pet.Mood.WALK,
+			"fall": Pet.Mood.FALL, "held": Pet.Mood.HELD,
 		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
 		buddy.flash(Pet.Mood.WAVE, 3.0)
@@ -108,6 +109,11 @@ func _ready() -> void:
 
 	if _args.has("shot"):
 		_take_shot.call_deferred()
+	if _args.has("drop"):
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			var w := get_window()
+			w.position.y -= int(_args.drop) if str(_args.drop).is_valid_int() else 700
+			_drop())
 	if _args.has("squish"):
 		get_tree().create_timer(0.5).timeout.connect(buddy.squish.bind(1.0))
 
@@ -325,6 +331,8 @@ func _drop() -> void:
 	_wx = x
 	_fall_v = 0.0
 	_falling = win.position.y < _floor_y
+	if _falling:
+		buddy.mood = Pet.Mood.FALL
 	if not _falling:
 		buddy.land(0.25)
 		buddy.mood = Pet.Mood.IDLE

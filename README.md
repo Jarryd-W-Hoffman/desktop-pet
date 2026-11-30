@@ -59,6 +59,7 @@ then: shine streak + dot, ink outline, face (eyes follow the mouse)
 | think / listen | leans back and looks up / leans in |
 | talk, wave, happy | mouth flaps; an arm pops out and waves; hops with both arms up and hearts |
 | sleep | melts into a puddle, eyes closed, z's |
+| fall | stretches as it speeds up, eyes wide, gasping, arms flapping, drip streaming up, speed lines |
 | held | stretches and jiggles |
 
 ### The squish

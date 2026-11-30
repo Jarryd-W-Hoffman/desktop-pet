@@ -28,6 +28,7 @@ var _eyes := "open"
 var _mouth := "smile"
 var _open := 0.0
 var _look := Vector2.ZERO
+var _streaks := 0.0 ## speed lines while falling, 0..1
 
 
 func _init() -> void:
@@ -62,6 +63,7 @@ func _pose(m: Mood) -> void:
 	_eyes = "open"
 	_mouth = "smile"
 	_look = Vector2.ZERO
+	_streaks = 0.0
 	var talk := false
 	var drip := [-PI / 2 + sin(_t * 1.7) * 0.22, 9.0, 0.3]
 	_bumps = [drip]
@@ -111,6 +113,22 @@ func _pose(m: Mood) -> void:
 			_bumps.append([-0.55 + sin(_t * 10.0) * 0.32, 30.0, 0.34])
 			_lean = 0.04
 			talk = true
+		Mood.FALL:
+			# Stretches out as it picks up speed, flails its arms, eyes wide, drip
+			# streaming upward in the wind.
+			var ramp := smoothstep(0.0, 0.35, _mood_t)
+			_sy *= 1.0 + 0.16 * ramp
+			_sx *= 1.0 - 0.09 * ramp
+			_wob = 2.0
+			_eyes = "wide"
+			_mouth = "O"
+			_look = Vector2(0.0, -1.0) # staring back up at where it fell from
+			drip[0] = -PI / 2 + sin(_t * 31.0) * 0.16
+			drip[1] = 9.0 + 6.0 * ramp
+			var flap := sin(_t * 24.0) * 0.3
+			_bumps.append([-0.3 - flap, 15.0 * ramp, 0.28])
+			_bumps.append([PI + 0.3 + flap, 15.0 * ramp, 0.28])
+			_streaks = ramp
 		Mood.HAPPY:
 			var s := absf(sin(_t * 6.5))
 			_hop = -s * 14.0
@@ -217,6 +235,21 @@ func _draw_slime() -> void:
 	outline.append(pts[0])
 	_body.draw_polyline(outline, INK, 3.6 * pet_scale, true)
 	_draw_face()
+	if _streaks > 0.0:
+		_draw_streaks()
+
+
+## Faint speed lines rushing up past its head while it falls.
+func _draw_streaks() -> void:
+	var k := pet_scale
+	var top := _xf(Vector2(0, -H)).y
+	for i in 3:
+		var x := (-26.0 + i * 26.0) * k
+		var phase := fmod(_t * 3.2 + i * 0.37, 1.0)
+		var y0 := top - (8.0 + phase * 22.0) * k
+		var length := (10.0 + 6.0 * (1 - absf(i - 1))) * k
+		var c := Color(INK, 0.35 * _streaks * sin(phase * PI))
+		_body.draw_line(Vector2(x, y0), Vector2(x, y0 - length), c, 2.4 * k, true)
 
 
 func _edge(p: Vector2) -> Color:
@@ -236,6 +269,15 @@ func _draw_face() -> void:
 				var hl := _xf(at) + Vector2(-2.2, -3.6) * k
 				_body.draw_circle(hl, 3.0 * k, Color.WHITE, true, -1.0, true)
 				_body.draw_circle(_xf(at) + Vector2(2.4, 3.6) * k, 1.4 * k, Color(1, 1, 1, 0.8), true, -1.0, true)
+			"wide": # shocked: white eyes, small pupils
+				var at := e + Vector2(0, -1)
+				var white := _ellipse(at, 7.8, 9.6, 0.0)
+				_body.draw_colored_polygon(white, Color.WHITE)
+				white.append(white[0])
+				_body.draw_polyline(white, INK, 2.2 * k, true)
+				var pupil := _xf(at + _look * 3.2)
+				_body.draw_circle(pupil, 3.6 * k, INK, true, -1.0, true)
+				_body.draw_circle(pupil + Vector2(-1.2, -1.2) * k, 1.2 * k, Color.WHITE, true, -1.0, true)
 			"squeeze": # > <
 				var chevron := PackedVector2Array()
 				for v in [Vector2(-4.5, -5.5), Vector2(4.5, 0), Vector2(-4.5, 5.5)]:
@@ -264,6 +306,11 @@ func _draw_face() -> void:
 				_body.draw_polyline(_arc(m + Vector2(0, -4), 6.5, 0.45, PI - 0.45), INK, 2.6 * k, true)
 			"sleep":
 				_body.draw_polyline(_arc(m + Vector2(0, -2), 4.0, 0.5, PI - 0.5), INK, 2.4 * k, true)
+			"O": # a gasp
+				var o := _ellipse(m + Vector2(0, -1), 4.4, 5.8, 0.0)
+				_body.draw_colored_polygon(o, MOUTH)
+				o.append(o[0])
+				_body.draw_polyline(o, INK, 2.2 * k, true)
 			"o":
 				_body.draw_colored_polygon(_ellipse(m + Vector2(2, 0), 3.6, 4.4, 0.0), MOUTH)
 

@@ -4,7 +4,7 @@ extends Node2D
 ## the ground shadow. Subclasses draw the creature itself into `_body` and pose it in
 ## `_pose()`. The node's origin is the ground point under the pet.
 
-enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY }
+enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL }
 
 const HEART := Color("f0627a")
 const INK := Color("2e1727")
@@ -37,6 +37,8 @@ var _squish_v := 0.0
 var _squish_depth := 0.0 ## how flat to hold it while _squish_hold runs
 var _squish_hold := 0.0
 var _pressed_down := false
+var _mood_t := 0.0 ## seconds the shown mood has been showing
+var _last_shown := Mood.IDLE
 var _flash_mood := Mood.IDLE
 var _flash_time := 0.0
 var _hearts: Array = [] ## {pos, vel, life, size}
@@ -130,6 +132,10 @@ func _shadow_radius() -> float:
 func _process(delta: float) -> void:
 	_t += delta
 	_flash_time = maxf(0.0, _flash_time - delta)
+	_mood_t += delta
+	if shown_mood() != _last_shown:
+		_last_shown = shown_mood()
+		_mood_t = 0.0
 	_update_squish(delta)
 	_blink = maxf(0.0, _blink - delta)
 	_sway = maxf(0.0, _sway - delta)
@@ -164,6 +170,8 @@ func _update_hearts(delta: float) -> void:
 
 
 func _draw_shadow() -> void:
+	if shown_mood() in [Mood.FALL, Mood.HELD]:
+		return # off the ground: a shadow at its feet would float in mid-air
 	_shadow.draw_set_transform(Vector2(0, -1), 0, Vector2(1, 0.16))
 	_shadow.draw_circle(Vector2.ZERO, _shadow_radius(), Color(0.3, 0.3, 0.45, 0.28))
 
