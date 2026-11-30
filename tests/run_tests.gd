@@ -19,7 +19,6 @@ func _init() -> void:
 	test_models()
 	test_conversation()
 	test_passthrough()
-	test_toss()
 	print("%d checks, %d failed" % [checks, failures])
 	if failures == 0:
 		print("ALL TESTS PASSED")
@@ -42,7 +41,6 @@ func test_pets() -> void:
 		var pet: Pet = (load(pets[kind]) as GDScript).new()
 		check(pet != null, kind + " builds")
 		check(pet._body.get_parent() == pet, kind + " calls super() in _init, so its layers are in the scene")
-		check(pet.local_bounds().encloses(pet.hit_box()), kind + " hit box sits inside its bounds")
 		check(pet.pet_name != "Pet" and pet.description != "a small creature.", kind + " has its own name and description")
 		root.add_child(pet)
 		for size in [0.95, 1.15, 1.5]:
@@ -60,20 +58,6 @@ func test_pets() -> void:
 							if not bounds.has_point((pet as Slime)._xf(p)):
 								out += 1
 						check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
-			# Flung as hard as possible, splatting on the floor and a wall at once.
-			for v in [Vector2(0, -Toss.MAX_THROW), Vector2(Toss.MAX_THROW, 0)]:
-				pet.mood = Pet.Mood.HELD
-				pet.velocity = v
-				pet.land(1.0)
-				pet.hit_wall(1.0)
-				pet._process(0.0)
-				if pet is Slime:
-					var out := 0
-					for p in (pet as Slime)._outline():
-						if not bounds.has_point((pet as Slime)._xf(p)):
-							out += 1
-					check(out == 0, "%s thrown %s at %.2f stays in bounds (%d points out)" % [kind, v, size, out])
-			pet.velocity = Vector2.ZERO
 			# A full squish, all the way through the splat, hold and spring back.
 			for m in [Pet.Mood.IDLE, Pet.Mood.HELD, Pet.Mood.HAPPY]:
 				pet.mood = m
@@ -152,59 +136,6 @@ func test_conversation() -> void:
 	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "hi"}], prompt))
 	check(body.model == "m" and body.stream == true and body.think == false, "body flags")
 	check(body.messages[0].role == "system" and body.messages[0].content == prompt and body.messages[1].content == "hi", "system prompt first")
-
-
-func test_toss() -> void:
-	var box := Rect2(0, 0, 1000, 800) # floor at y = 800
-	var line: Array = []
-	for i in 6:
-		line.append({"t": i * 0.016, "p": Vector2(i * 16.0, -i * 8.0)}) # 1000, -500 px/s
-	check(Toss.release_velocity(line, 0.09).distance_to(Vector2(1000, -500)) < 1.0, "throw speed from pointer samples")
-	var jitter := line.duplicate()
-	jitter[3] = {"t": 0.048, "p": Vector2(48 + 40, -24)} # one wild sample
-	check(Toss.release_velocity(jitter, 0.09).distance_to(Vector2(1000, -500)) < 600.0, "one jittery sample doesn't wreck the throw")
-	check(Toss.release_velocity(line, 0.3) == Vector2.ZERO, "stopped before letting go: no throw")
-	var fast := [{"t": 0.0, "p": Vector2.ZERO}, {"t": 0.01, "p": Vector2(1000, 0)}]
-	check(Toss.release_velocity(fast, 0.01).length() <= Toss.MAX_THROW, "throw speed capped")
-	check(Toss.release_velocity([], 0.0) == Vector2.ZERO, "no samples, no throw")
-
-	var a := Toss.advance(Vector2(0, 0), Vector2.ZERO, 1.0 / 30.0, Rect2(0, 0, 100, 5000))
-	var b := Vector2(0, 0)
-	var bv := Vector2.ZERO
-	for i in 2:
-		var r := Toss.advance(b, bv, 1.0 / 60.0, Rect2(0, 0, 100, 5000))
-		b = r.pos
-		bv = r.vel
-	check(a.pos.distance_to(b) < 0.5, "same motion at 30 and 60 fps")
-
-	# Thrown up and right from mid-air: it should hit the wall, bounce, and come to rest on the floor.
-	var pos := Vector2(500, 400)
-	var vel := Vector2(3000, -1200)
-	var walls := 0
-	var floors := 0
-	var rested := false
-	for i in 1200:
-		var r := Toss.advance(pos, vel, 1.0 / 60.0, box)
-		pos = r.pos
-		vel = r.vel
-		if not box.grow(0.01).has_point(pos):
-			check(false, "stays in the box (left it at %s)" % pos)
-		walls += int(r.wall > 0.0)
-		floors += int(r.floor > 0.0)
-		if r.resting:
-			rested = true
-			break
-	check(walls >= 1, "bounced off the wall")
-
-	# Hitting a wall: splats and drops, rather than rebounding at the same speed.
-	var hit := Toss.step(Vector2(999, 300), Vector2(3000, -800), 1.0 / 60.0, box)
-	check(hit.wall > 0.0 and absf(hit.vel.x) < 3000 * 0.25 and hit.vel.x < 0.0, "wall takes most of the sideways speed")
-	check(absf(hit.vel.y) < 800 * 0.6, "wall grips: vertical speed drops too")
-	check(floors >= 1, "landed on the floor (%d hits)" % floors)
-	check(rested and pos.y == box.end.y and vel == Vector2.ZERO, "comes to rest on the floor")
-
-	var gentle := Toss.step(Vector2(10, 800), Vector2.ZERO, 1.0 / 60.0, box)
-	check(gentle.resting, "already on the floor and still: resting")
 
 
 func test_passthrough() -> void:

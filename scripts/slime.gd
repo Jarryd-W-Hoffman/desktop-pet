@@ -44,11 +44,6 @@ func local_bounds() -> Rect2:
 	return Rect2(-120 * k, -156 * k, 240 * k, 160 * k)
 
 
-func hit_box() -> Rect2:
-	var k := pet_scale
-	return Rect2(-W * k, -H * k, 2.0 * W * k, H * k)
-
-
 func _head_pos() -> Vector2:
 	return _xf(Vector2(0, -H - 6))
 
@@ -127,19 +122,7 @@ func _pose(m: Mood) -> void:
 			_bumps.append([-0.45 + sin(_t * 13.0) * 0.18, 20.0, 0.3])
 			_bumps.append([PI + 0.45 - sin(_t * 13.0) * 0.18, 20.0, 0.3])
 
-	# Speed stretches it along the way it's moving...
-	var speed := clampf(velocity.length() / 3000.0, 0.0, 1.0)
-	if speed > 0.0:
-		var along := absf(velocity.normalized().y) # 1 = vertical
-		var st := speed * 0.22
-		_sy *= 1.0 + st * along - st * 0.5 * (1.0 - along)
-		_sx *= 1.0 + st * (1.0 - along) - st * 0.5 * along
-		_wob += speed * 2.0
-	# ...a wall squishes it sideways...
-	_sx *= 1.0 - _wall_squash * 0.22
-	_sy *= 1.0 + _wall_squash * 0.14
-	_wob += _wall_squash * 3.5
-	# ...and the squish spring flattens it into a puddle, then fires it back up tall.
+	# The squish spring flattens it into a puddle, then fires it back up tall.
 	var q := _squish
 	if q > 0.0:
 		_sy *= 1.0 - 0.58 * q # flattest ~0.42 tall, so the face still fits
@@ -179,10 +162,7 @@ func _pose(m: Mood) -> void:
 ## Rest-shape point (facing right, pixels at scale 1) -> this node's local space.
 func _xf(p: Vector2) -> Vector2:
 	var q := Vector2(p.x * _sx - _lean * p.y, p.y * _sy + _hop)
-	# Squished against a wall, it stays pressed to that wall instead of shrinking
-	# away from it toward its middle.
-	var press := _wall_squash * 0.22 * W * _wall_side
-	return Vector2(q.x * facing + press, q.y) * pet_scale
+	return Vector2(q.x * facing, q.y) * pet_scale
 
 
 ## Like _xf, for things lit from the screen's top-left whichever way it faces.

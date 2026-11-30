@@ -16,7 +16,7 @@ OLLAMA_HOST=127.0.0.1:11436 godot --path .       # or any other Ollama
 ```
 
 - **Left-click** your pet to open or close the chat (press and hold to squish it). **Esc** closes it.
-- **Drag** your pet anywhere, or **throw** it: it flies, bounces off the screen edges and floor, and slides to a stop.
+- **Drag** your pet anywhere. Let go and it drops back to the floor.
 - **Right-click** to pick a model, change the pet and text size, clear the chat, or quit.
 
 By default Perch picks the smallest local model it finds (fastest replies, least RAM). Your choice is
@@ -63,10 +63,10 @@ then: shine streak + dot, ink outline, face (eyes follow the mouse)
 
 ### The squish
 
-Hard landings (and pressing on the pet) run a spring in `Pet`: `_squish` is 1 when flat as a puddle, 0 at
-rest and negative when stretched tall. The spring is stiff and well damped going down, so it splats
-instead of easing in. Coming back up it's soft and bouncy, so it overshoots into a tall stretch with a
-little pop off the ground, then wobbles to a stop. All of that comes from the spring, with no keyframes.
+Landings (bigger the further it fell) and pressing on the pet run a spring in `Pet`. `_squish` is 1 when
+flat as a puddle, 0 at rest and negative when stretched tall. The spring is stiff and well damped going down,
+so it splats instead of easing in. Coming back up it's soft and bouncy, so it overshoots into a tall stretch
+with a little pop off the ground, then wobbles to a stop. All of that comes from the spring, with no keyframes.
 
 ```text
 squish(strength):  hold flat at `strength` for 0.05–0.26 s, kick the spring downward
@@ -77,8 +77,6 @@ every frame (240 Hz substeps):
 slime: x > 0  -> flatter and wider, ripples, arms melt in, > < eyes when x > 0.55
        x < 0  -> taller and thinner, pops up to 10 px, ^ ^ eyes
 ```
-
-Timeline of a full squish: flat by 0.1 s, held until 0.35 s, tallest at about 0.55 s, settled by about 1.2 s.
 
 ### Adding a pet
 
@@ -132,32 +130,6 @@ on chunk: buffer += chunk
           keep the unfinished tail for next time
 ```
 
-### Throwing
-
-While you drag, Perch samples the pointer on every mouse-motion event. On release, a least-squares fit over
-the last 0.1 s becomes the throw, so one jittery sample can't fling the pet across the screen. If you stopped
-moving before letting go, it just drops. From then on the *window* is the physics body
-([`scripts/core/toss.gd`](scripts/core/toss.gd)), stepped at a fixed 240 Hz so it moves the same at any frame
-rate. The walls are the pet's own body (`hit_box()`) against the screen edges, not the bigger window, so the
-window can hang off-screen (X11 allows that). Perch runs at 30 fps while idle to save power and at 60 fps while
-dragging or flying.
-
-It's tuned for a slime: heavy, and it splats rather than ricochets.
-
-```text
-every 1/240 s while flying:
-  on the floor and still?  slide: vx -> 0 by friction
-  otherwise                vy += gravity (6500 px/s²); v *= air drag
-  pos += v * dt
-  hit a side   -> vx = -vx * 0.18, vy *= 0.45     pet.hit_wall(speed, side)   # presses flat against it
-  hit the top  -> vy =  |vy| * 0.3
-  hit floor    -> fast: vy = -vy * 0.28 (small bounce), vx *= 0.6; slow: land   pet.land(speed)
-  resting when on the floor with no bounce and |vx| < 15
-```
-
-The pet also gets `velocity`, and the slime stretches along it. Opening the chat slides the window back on
-screen so the bubble fits.
-
 ### Linux / Wayland
 
 Wayland doesn't let apps position their own windows or keep them on top, so `project.godot` forces the
@@ -177,8 +149,7 @@ tools/shots.sh                                                              # RE
 tools/shots.sh /tmp/out idle walk:--facing=left sleep                       # one PNG per mood
 ```
 
-Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--facing=left`, `--no-wander`, `--pet=slime`,
-`--throw=vx,vy` (throws the pet from mid-screen and prints each bounce), `--squish`.
+Other debug flags: `--mood=sleep|think|talk|wave|happy|walk`, `--facing=left`, `--no-wander`.
 `tools/shots.sh` opens real windows, but it makes them unfocusable (through a temporary `override.cfg`)
 so they can't capture your typing.
 

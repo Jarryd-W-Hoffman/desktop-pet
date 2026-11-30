@@ -17,10 +17,6 @@ var mood := Mood.IDLE
 var facing := 1.0 ## 1 = right, -1 = left
 ## Where the mouse is, in this node's local space. The eyes follow it.
 var look_at_point := Vector2.ZERO
-## How fast the pet is being dragged or flying, in screen px/s. Pets can stretch with it.
-var velocity := Vector2.ZERO
-## Off the floor (held or flying): no ground shadow under it.
-var in_air := false
 var pet_scale := 1.15:
 	set(v):
 		if not is_equal_approx(v, pet_scale):
@@ -41,8 +37,6 @@ var _squish_v := 0.0
 var _squish_depth := 0.0 ## how flat to hold it while _squish_hold runs
 var _squish_hold := 0.0
 var _pressed_down := false
-var _wall_squash := 0.0
-var _wall_side := 1.0
 var _flash_mood := Mood.IDLE
 var _flash_time := 0.0
 var _hearts: Array = [] ## {pos, vel, life, size}
@@ -104,12 +98,6 @@ func _update_squish(delta: float) -> void:
 		_squish_v = 0.0
 
 
-## Hit a screen edge; `strength` 0..1 is how hard, `side` -1 = left edge, 1 = right.
-func hit_wall(strength := 1.0, side := 1.0) -> void:
-	_wall_squash = maxf(_wall_squash, clampf(strength, 0.0, 1.0))
-	_wall_side = signf(side)
-
-
 func shown_mood() -> Mood:
 	return _flash_mood if _flash_time > 0.0 else mood
 
@@ -117,12 +105,6 @@ func shown_mood() -> Mood:
 ## The area the pet covers, in this node's local space (for clicks and passthrough).
 func local_bounds() -> Rect2:
 	return Rect2()
-
-
-## The pet's solid body at rest, in local space: what hits the screen edges when it's
-## thrown. Tighter than local_bounds(), which leaves room for arms, hops and squash.
-func hit_box() -> Rect2:
-	return local_bounds()
 
 
 ## Called when pet_scale changes.
@@ -149,7 +131,6 @@ func _process(delta: float) -> void:
 	_t += delta
 	_flash_time = maxf(0.0, _flash_time - delta)
 	_update_squish(delta)
-	_wall_squash = move_toward(_wall_squash, 0.0, delta * 3.5)
 	_blink = maxf(0.0, _blink - delta)
 	_sway = maxf(0.0, _sway - delta)
 	_next_blink -= delta
@@ -183,8 +164,6 @@ func _update_hearts(delta: float) -> void:
 
 
 func _draw_shadow() -> void:
-	if in_air:
-		return
 	_shadow.draw_set_transform(Vector2(0, -1), 0, Vector2(1, 0.16))
 	_shadow.draw_circle(Vector2.ZERO, _shadow_radius(), Color(0.3, 0.3, 0.45, 0.28))
 

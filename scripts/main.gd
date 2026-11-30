@@ -4,13 +4,11 @@ extends Node2D
 ## open) catch the mouse; everything else is click-through.
 ##
 ## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
-##   --mood=sleep|think|talk|wave|happy|walk  --pet-size=0..2  --text-size=0..2  --pet=slime
-##   --squish (big squish 0.5 s in)  --throw=vx,vy  (throw the pet from the middle of the screen; prints each bounce)
+##   --mood=sleep|think|talk|wave|happy|walk  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)
 
 const SETTINGS_PATH := "user://perch.cfg"
+const GRAVITY := 2600.0
 const WALK_SPEED := 70.0
-const IDLE_FPS := 30
-const ACTIVE_FPS := 60
 const SLEEP_AFTER := 120.0 ## seconds without interaction
 const DRAG_THRESHOLD := 5.0
 const MENU_CLEAR := 1000
@@ -44,11 +42,8 @@ var _usable := Rect2i()
 var _target_x := -1.0
 var _wander_timer := 3.0
 var _idle_time := 0.0
-var _flying := false ## thrown or dropped, moving under Toss physics
-var _pos := Vector2.ZERO ## sub-pixel window position while flying
-var _vel := Vector2.ZERO
-var _drag_samples: Array = [] ## recent {t, p} pointer samples, for the throw speed
-var _wild := false ## thrown hard enough to be worth a cheer on landing
+var _fall_v := 0.0
+var _falling := false
 var _pressed := false
 var _dragging := false
 var _press_mouse := Vector2i.ZERO
@@ -113,8 +108,6 @@ func _ready() -> void:
 
 	if _args.has("shot"):
 		_take_shot.call_deferred()
-	if _args.has("throw"):
-		_debug_throw.call_deferred()
 	if _args.has("squish"):
 		get_tree().create_timer(0.5).timeout.connect(buddy.squish.bind(1.0))
 
@@ -211,9 +204,6 @@ func _update_passthrough() -> void:
 # --- behaviour --------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	# 30 fps is plenty for a pet sitting still and saves power; dragging and flying
-	# move the whole window, which needs a smooth frame rate.
-	Engine.max_fps = ACTIVE_FPS if _pressed or _flying else IDLE_FPS
 	var win := get_window()
 	var mouse := DisplayServer.mouse_get_position()
 	buddy.look_at_point = Vector2(mouse - win.position) - buddy.position
@@ -226,13 +216,17 @@ func _process(delta: float) -> void:
 
 	if _dragging:
 		win.position = _press_window + (mouse - _press_mouse)
-		_sample_pointer()
-		buddy.velocity = Toss.release_velocity(_drag_samples, _now())
-		buddy.in_air = win.position.y < _floor_y - 2
 		return
 
-	if _flying:
-		_fly(delta)
+	if _falling:
+		_fall_v += GRAVITY * delta
+		var y := win.position.y + int(_fall_v * delta)
+		if y >= _floor_y:
+			y = _floor_y
+			_falling = false
+			buddy.land(clampf(_fall_v / 2000.0, 0.25, 1.0)) # the further it fell, the bigger the splat
+			buddy.mood = Pet.Mood.IDLE
+		win.position = Vector2i(win.position.x, y)
 		return
 
 	_idle_time += delta
@@ -281,8 +275,6 @@ func _input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and on_body:
 				buddy.press(true)
-				_flying = false # catch it mid-air
-				_drag_samples.clear()
 				_pressed = true
 				_dragging = false
 				_press_mouse = DisplayServer.mouse_get_position()
@@ -300,8 +292,6 @@ func _input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and on_body:
 			_open_menu(mb.position)
 			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _dragging:
-		_sample_pointer() # motion events come faster than frames: more samples, steadier throws
 	elif event is InputEventMouseMotion and _pressed and not _dragging:
 		if Vector2(DisplayServer.mouse_get_position() - _press_mouse).length() > DRAG_THRESHOLD:
 			_dragging = true
@@ -327,68 +317,17 @@ func _on_click() -> void:
 		open_chat()
 
 
-func _now() -> float:
-	return Time.get_ticks_usec() / 1_000_000.0
-
-
-## Records where the pointer is (screen space) for measuring a throw.
-func _sample_pointer() -> void:
-	var now := _now()
-	var p := Vector2(DisplayServer.mouse_get_position())
-	if not _drag_samples.is_empty() and now - _drag_samples[-1].t < 0.002:
-		return
-	_drag_samples.append({"t": now, "p": p})
-	while not _drag_samples.is_empty() and now - _drag_samples[0].t > 0.3:
-		_drag_samples.remove_at(0)
-
-
-## Let go of the pet: it keeps the pointer's speed and flies.
 func _drop() -> void:
 	_place_on_floor(false)
-	_pos = Vector2(get_window().position)
-	_sample_pointer()
-	_vel = Toss.release_velocity(_drag_samples, _now())
-	_drag_samples.clear()
-	_wild = _vel.length() > 2500.0
-	buddy.flash(Pet.Mood.HELD, 0.0) # drop any wave or cheer in progress
-	buddy.mood = Pet.Mood.HELD # the "wheee" face while it flies
-	if _wild:
-		say(["Wheee!", "Woooah!", "Weee!"].pick_random(), 1.2)
-	_flying = true
-
-
-## The range of window positions that keep the pet itself on screen.
-func _toss_box() -> Rect2:
-	var body := buddy.hit_box()
-	body.position += buddy.position
-	var lo := Vector2(_usable.position.x - body.position.x, _usable.position.y - body.position.y)
-	var hi := Vector2(_usable.end.x - body.end.x, _floor_y)
-	return Rect2(lo, hi - lo)
-
-
-func _fly(delta: float) -> void:
-	var r := Toss.advance(_pos, _vel, delta, _toss_box())
-	_pos = r.pos
-	_vel = r.vel
-	get_window().position = Vector2i(_pos.round())
-	buddy.velocity = _vel
-	buddy.in_air = _pos.y < _toss_box().end.y - 2.0
-	if absf(_vel.x) > 80.0:
-		buddy.facing = signf(_vel.x)
-	if r.floor > 0.0:
-		buddy.land(clampf(r.floor / 2500.0, 0.35, 1.0))
-	if r.wall > 120.0:
-		var box := _toss_box()
-		var side := -1.0 if _pos.x <= box.get_center().x else 1.0
-		buddy.hit_wall(clampf(r.wall / 2500.0, 0.3, 1.0), side)
-	if r.resting:
-		_flying = false
-		_wx = _pos.x
-		buddy.velocity = Vector2.ZERO
-		buddy.in_air = false
+	var win := get_window()
+	var x := clampi(win.position.x, _usable.position.x, _usable.end.x - win.size.x)
+	win.position = Vector2i(x, mini(win.position.y, _floor_y))
+	_wx = x
+	_fall_v = 0.0
+	_falling = win.position.y < _floor_y
+	if not _falling:
+		buddy.land(0.25)
 		buddy.mood = Pet.Mood.IDLE
-		if _wild:
-			buddy.flash(Pet.Mood.HAPPY, 1.4)
 
 
 func _wake() -> void:
@@ -400,7 +339,6 @@ func _wake() -> void:
 func open_chat() -> void:
 	note.visible = false
 	panel.visible = true
-	_bring_on_screen()
 	panel.set_model(model)
 	buddy.facing = 1.0
 	buddy.flash(Pet.Mood.WAVE, 1.2)
@@ -410,17 +348,6 @@ func open_chat() -> void:
 		panel.focus_input()
 	if model.is_empty():
 		ollama.list_models()
-
-
-## A throw can leave the window hanging off a screen edge; slide it back so the bubble fits.
-func _bring_on_screen() -> void:
-	_flying = false
-	var win := get_window()
-	var x := clampi(win.position.x, _usable.position.x, _usable.end.x - win.size.x)
-	if x != win.position.x:
-		_wx = x
-		create_tween().tween_property(win, "position", Vector2i(x, _floor_y), 0.25) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func close_chat() -> void:
@@ -630,30 +557,6 @@ func _demo() -> void:
 	panel.append_reply("Start with the thing that's blocking someone else, then do the deep work while you're fresh. Leave email for the last half hour. Want me to nudge you when it's time to switch?")
 	panel.end_reply()
 	buddy.mood = Pet.Mood.TALK
-
-
-func _debug_throw() -> void:
-	await get_tree().create_timer(0.5).timeout
-	var v: PackedFloat64Array = str(_args.throw).split_floats(",")
-	var win := get_window()
-	win.position = Vector2i(_usable.get_center()) - win.size / 2
-	_drag_samples = [{"t": _now() - 0.05, "p": Vector2.ZERO}, {"t": _now(), "p": Vector2(v[0], v[1]) * 0.05}]
-	_vel = Toss.release_velocity(_drag_samples, _now())
-	_pos = Vector2(win.position)
-	_place_on_floor(false)
-	_wild = _vel.length() > 2500.0
-	buddy.mood = Pet.Mood.HELD
-	buddy.flash(Pet.Mood.HELD, 0.0)
-	_flying = true
-	_pressed = false
-	var t0 := Time.get_ticks_msec()
-	while _flying:
-		var before := _vel
-		await get_tree().process_frame
-		if _vel.y < 0.0 and before.y > 0.0 or signf(_vel.x) != signf(before.x) and absf(before.x) > 1.0:
-			print("bounce at %s  t=%.2fs  vel=%s" % [win.position, (Time.get_ticks_msec() - t0) / 1000.0, _vel.round()])
-	print("rest at %s  t=%.2fs  (window x range %d..%d, floor %d)" % [win.position, (Time.get_ticks_msec() - t0) / 1000.0, _toss_box().position.x, _toss_box().end.x, _floor_y])
-	get_tree().quit()
 
 
 func _take_shot() -> void:
