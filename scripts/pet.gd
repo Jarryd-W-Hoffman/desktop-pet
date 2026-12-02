@@ -4,7 +4,7 @@ extends Node2D
 ## the ground shadow. Subclasses draw the creature itself into `_body` and pose it in
 ## `_pose()`. The node's origin is the ground point under the pet.
 
-enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL, PETTED, GIGGLE, YAWN }
+enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL, PETTED, GIGGLE, YAWN, DANCE, TIRED }
 
 const HEART := Color("f0627a")
 const INK := Color("2e1727")
@@ -29,6 +29,8 @@ var color := "":
 		color = v if names.has(v) or custom else (names[0] if not names.is_empty() else "")
 		_apply_color()
 var mood := Mood.IDLE
+## A sweat drop runs down its head (the computer's working hard). Shown whatever the mood.
+var sweating := false
 var facing := 1.0 ## 1 = right, -1 = left
 ## Where the mouse is, in this node's local space. The eyes follow it.
 var look_at_point := Vector2.ZERO
@@ -295,6 +297,8 @@ func _draw_shadow() -> void:
 func _draw_fx() -> void:
 	for h: Dictionary in _hearts:
 		_draw_heart(h.pos, h.size, Color(HEART, clampf(h.life * 1.5, 0.0, 1.0)))
+	if sweating and not shown_mood() in [Mood.SLEEP, Mood.FALL]:
+		_draw_sweat()
 	if shown_mood() == Mood.SLEEP:
 		var font := ThemeDB.fallback_font
 		var at := _head_pos() + Vector2(facing * 20, 0) * pet_scale
@@ -305,6 +309,23 @@ func _draw_fx() -> void:
 			var alpha := sin(phase * PI)
 			_fx.draw_string_outline(font, pos, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, int(4 * pet_scale), Color(1, 1, 1, alpha * 0.8))
 			_fx.draw_string(font, pos, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(INK, alpha))
+
+
+## A drop that forms beside the head, runs down and fades, over and over.
+func _draw_sweat() -> void:
+	var phase := fmod(_t * 0.7, 1.0)
+	var k := pet_scale
+	var at := _head_pos() + Vector2(-facing * 62.0, 14.0 + phase * 30.0) * k # just off the side of its head
+	var r := (4.5 + 3.0 * minf(1.0, phase * 4.0)) * k
+	var col := Color(0.55, 0.8, 1.0, 0.9 * (1.0 - smoothstep(0.7, 1.0, phase)))
+	var drop := PackedVector2Array([at + Vector2(0, -r * 2.2)])
+	for i in 13:
+		var a := lerpf(-0.25, PI + 0.25, i / 12.0)
+		drop.append(at + Vector2(cos(a), sin(a)) * r)
+	_fx.draw_colored_polygon(drop, col)
+	drop.append(drop[0])
+	_fx.draw_polyline(drop, Color(INK, col.a * 0.8), 1.6 * k, true)
+	_fx.draw_circle(at + Vector2(-r * 0.35, -r * 0.1), r * 0.3, Color(1, 1, 1, col.a))
 
 
 func _draw_heart(at: Vector2, s: float, c: Color) -> void:

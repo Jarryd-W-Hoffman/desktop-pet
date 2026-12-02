@@ -31,6 +31,7 @@ func _init() -> void:
 	test_xwin()
 	test_speech()
 	test_sentence_stream()
+	test_system_state()
 	test_wearing()
 	test_ndjson()
 	test_models()
@@ -472,6 +473,55 @@ func test_sentence_stream() -> void:
 	for x in long:
 		chars += x.length()
 	check(long[-1] == SentenceStream.REST_NOTE and chars < Speech.MAX_SPOKEN + 60, "long replies stop with a note (%d characters)" % chars)
+
+
+func test_system_state() -> void:
+	var names := SystemState.mpris_names("(['org.freedesktop.DBus', ':1.4', 'org.mpris.MediaPlayer2.spotify', 'org.mpris.MediaPlayer2.firefox.instance_1_42'],)")
+	check(names == PackedStringArray(["org.mpris.MediaPlayer2.spotify", "org.mpris.MediaPlayer2.firefox.instance_1_42"]), "finds MPRIS players")
+	check(SystemState.playback("(<'Playing'>,)") == "Playing" and SystemState.playback("") == "", "playback status")
+	var meta := "(<{'mpris:trackid': <'/x'>, 'xesam:artist': <['Daft Punk', 'Other']>, 'xesam:title': <\"Harder, Better, Don't Stop\">}>,)"
+	check(SystemState.track(meta) == "Daft Punk – Harder, Better, Don't Stop", "track with artist, double-quoted title (%s)" % SystemState.track(meta))
+	check(SystemState.track("(<{'xesam:title': <'Just a title'>}>,)") == "Just a title", "title only")
+	check(SystemState.track("(<{}>,)") == "", "no metadata")
+	var bat := SystemState.battery([
+		{"name": "ADP1", "type": "Mains", "scope": "", "capacity": "", "status": ""},
+		{"name": "hid-mouse", "type": "Battery", "scope": "Device", "capacity": "0", "status": "Unknown"},
+		{"name": "BAT0", "type": "Battery", "scope": "", "capacity": "91", "status": "Charging"}])
+	check(bat == {"percent": 91, "charging": true}, "the laptop battery, not the mouse (%s)" % bat)
+	check(SystemState.battery([{"type": "Battery", "capacity": "15", "status": "Discharging"}]).charging == false, "discharging")
+	check(SystemState.battery([]).is_empty(), "desktop: no battery")
+	check(is_equal_approx(SystemState.load_per_core("4.00 1.38 1.22 1/2147 39", 8), 0.5), "load per core")
+	check(SystemState.load_per_core("", 8) == 0.0, "no loadavg")
+	check(SystemState.busy(false, 0.95) and not SystemState.busy(false, 0.8) and SystemState.busy(true, 0.8) and not SystemState.busy(true, 0.5), "busy has a gap so it doesn't flicker")
+	var base := SystemState.empty()
+	base.battery = 80
+	var a := base.duplicate()
+	a.music = true
+	a.track = "A"
+	check(SystemState.events(base, a) == PackedStringArray(["music_on"]), "music starts")
+	var b := a.duplicate()
+	b.track = "B"
+	check(SystemState.events(a, b) == PackedStringArray(["track_changed"]), "next track")
+	check(SystemState.events(b, base) == PackedStringArray(["music_off"]), "music stops")
+	var low := base.duplicate()
+	low.battery = 19
+	check(SystemState.events(base, low) == PackedStringArray(["battery_low"]), "battery low once")
+	var lower := low.duplicate()
+	lower.battery = 17
+	check(SystemState.events(low, lower).is_empty(), "not again as it keeps falling")
+	var crit := low.duplicate()
+	crit.battery = 9
+	check(SystemState.events(lower, crit) == PackedStringArray(["battery_critical"]), "critical")
+	var plugged := crit.duplicate()
+	plugged.charging = true
+	check(SystemState.events(crit, plugged) == PackedStringArray(["plugged_in"]), "plugged in")
+	check(SystemState.events(SystemState.empty(), low) == PackedStringArray(["battery_low"]), "already low at start: says so once")
+	check(SystemState.tired(low) and not SystemState.tired(plugged) and not SystemState.tired(SystemState.empty()), "tired on low battery only")
+	var busy := base.duplicate()
+	busy.busy = true
+	check(SystemState.events(base, busy) == PackedStringArray(["busy_on"]) and SystemState.events(busy, base) == PackedStringArray(["busy_off"]), "busy on and off")
+	check(SystemState.describe(SystemState.empty()) == "", "nothing to describe")
+	check(SystemState.describe(a) == "On the user's computer right now: music is playing (A), the battery is at 80% and draining.", "describe (%s)" % SystemState.describe(a))
 
 
 func test_speech() -> void:

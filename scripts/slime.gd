@@ -212,6 +212,31 @@ func _pose(m: Mood) -> void:
 			_wob = 2.2
 			_bumps.append([-0.4 + sin(_t * 20.0) * 0.25, 14.0, 0.28])
 			_bumps.append([PI + 0.4 - sin(_t * 20.0) * 0.25, 14.0, 0.28])
+		Mood.DANCE:
+			# Bops to the beat (about 120 bpm), swaying side to side, arms up in turn.
+			var beat := absf(sin(_t * TAU))
+			_hop = -beat * 9.0
+			_sy += beat * 0.06 - 0.04
+			_sx += 0.03 - beat * 0.04
+			_lean = sin(_t * PI) * 0.11
+			_eyes = "happy"
+			_open = 0.0
+			_mouth = "smile"
+			_wob = 1.6
+			var arm := sin(_t * PI)
+			_bumps.append([-0.5 - maxf(arm, 0.0) * 0.6, 8.0 + 14.0 * maxf(arm, 0.0), 0.28])
+			_bumps.append([PI + 0.5 + maxf(-arm, 0.0) * 0.6, 8.0 + 14.0 * maxf(-arm, 0.0), 0.28])
+		Mood.TIRED:
+			# Low on battery: slumped, slow breaths, heavy eyelids, the drip drooping over.
+			var s := sin(_t * 0.9)
+			_sy = 0.9 + s * 0.015
+			_sx = 1.06
+			_lean = -0.03
+			_eyes = "droopy"
+			_mouth = "flat"
+			_wob = 0.5
+			drip[0] = -PI / 2 + 0.75
+			drip[1] = 7.0
 		Mood.HAPPY:
 			var s := absf(sin(_t * 6.5))
 			_hop = -s * 14.0
@@ -496,6 +521,15 @@ func _draw_face() -> void:
 				_body.draw_polyline(_arc(e + Vector2(0, -1), 7.0, 0.15, PI - 0.15), INK, 2.8 * k, true)
 			"happy":
 				_body.draw_polyline(_arc(e + Vector2(0, 3), 7.0, PI + 0.2, TAU - 0.2), INK, 2.8 * k, true)
+			"droopy": # heavy lids: the bottom half of an open eye under a flat lid
+				var at := e + Vector2(0, 2) + Vector2(_look.x, maxf(_look.y, 0.0)) * 1.5
+				var half := PackedVector2Array()
+				for i in 11:
+					var a := PI * i / 10.0
+					half.append(_xf(at + Vector2(cos(a) * 7.4, sin(a) * 7.0)))
+				_fill(half, INK)
+				_body.draw_circle(_xf(at) + Vector2(-2.0, 2.4) * k, 1.6 * k, Color.WHITE, true, -1.0, true)
+				_body.draw_polyline(PackedVector2Array([_xf(at + Vector2(-8.6, -0.5)), _xf(at + Vector2(8.6, 0.5))]), INK, 2.8 * k, true)
 
 	var m := Vector2(FACE_X, ey + 14.0)
 	if _open > 0.05:
@@ -522,6 +556,8 @@ func _draw_face() -> void:
 				_body.draw_polyline(o, INK, 2.2 * k, true)
 			"o":
 				_fill(_ellipse(m + Vector2(2, 0), 3.6, 4.4, 0.0), MOUTH)
+			"flat":
+				_body.draw_polyline(PackedVector2Array([_xf(m + Vector2(-4.5, -1)), _xf(m + Vector2(4.5, -2))]), INK, 2.6 * k, true)
 
 
 ## Points of an ellipse in rest space, transformed. `lit` = placed in screen space (see _xs).

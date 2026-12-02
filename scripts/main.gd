@@ -10,6 +10,7 @@ extends Node2D
 ##   --remind="text" --remind-in=S (a reminder S seconds from now)
 ##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=#ff8800 (any colour)  --pick-color (open the colour wheel)
+##   --fake-system=music,low,busy (pretend music's playing, the battery's low, the CPU's busy)
 ##   --listen-demo (the chat while listening; records nothing)
 ##   --perch=x,y,w,h (pretend a window is there and hop onto it)
 ##   --accessory=bow|leaf|top-hat|glasses
@@ -48,6 +49,7 @@ const MENU_SIT := 1008
 const MENU_SPEAK := 1009
 const MENU_TALK := 1010
 const MENU_VOICE_LOOK := 1011
+const MENU_REACT := 1012
 const MENU_REMINDER := 2600 ## + index into reminders (cancels it)
 const MAX_TOOL_ROUNDS := 3
 const ALARM_SECONDS := 60.0
@@ -94,6 +96,8 @@ var _perch_check := 0.0 ## seconds until we look where that window went
 var _hop := {} ## a hop up onto a window: {from, to, t, time, peak}
 var spy: WindowSpy
 var voice: Voice
+var watch: SystemWatch
+var _said_at := {} ## event -> when the pet last remarked on it (Time.get_ticks_msec)
 var _speech_stream := SentenceStream.new() ## the reply being read aloud, sentence by sentence
 const PERCH_CHANCE := 0.25 ## of a wander turning into a hop onto a window
 const PERCH_MARGIN := 50.0 ## px it keeps from a window's corners
@@ -154,6 +158,21 @@ func _ready() -> void:
 		if m == model:
 			_model_caps = caps)
 	win.files_dropped.connect(_on_files_dropped)
+	watch = SystemWatch.new()
+	add_child(watch)
+	watch.changed.connect(_on_system_changed)
+	if _args.has("fake-system"): # --fake-system=music,low,busy: pretend, for tests and screenshots
+		var f := {"music": false, "battery": 80, "charging": false, "busy": false}
+		for what in str(_args["fake-system"]).split(","):
+			match what:
+				"music":
+					f.music = true
+					f.track = "Lo-fi Beats – Rainy Afternoon"
+				"low":
+					f.battery = 15
+				"busy":
+					f.busy = true
+		watch.fake = f
 	spy = WindowSpy.new()
 	add_child(spy)
 	spy.found.connect(_on_window_found)
@@ -203,6 +222,7 @@ func _ready() -> void:
 			"wave": Pet.Mood.WAVE, "happy": Pet.Mood.HAPPY, "walk": Pet.Mood.WALK,
 			"fall": Pet.Mood.FALL, "held": Pet.Mood.HELD, "listen": Pet.Mood.LISTEN,
 			"petted": Pet.Mood.PETTED, "giggle": Pet.Mood.GIGGLE, "yawn": Pet.Mood.YAWN,
+			"dance": Pet.Mood.DANCE, "tired": Pet.Mood.TIRED,
 		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
 		buddy.flash(Pet.Mood.WAVE, 3.0)
@@ -563,6 +583,12 @@ func _process(delta: float) -> void:
 		_chase_time = Chase.GIVE_UP
 		_target_x = -1.0
 
+	if _target_x < 0.0 and buddy.mood in [Pet.Mood.IDLE, Pet.Mood.DANCE, Pet.Mood.TIRED]:
+		buddy.mood = _resting_mood()
+		if buddy.mood == Pet.Mood.DANCE:
+			_idle_time = 0.0 # nobody naps through a good song
+			return # and it dances where it is
+
 	if _target_x >= 0.0:
 		var dx := _target_x - _wx
 		if absf(dx) < 2.0:
@@ -674,6 +700,57 @@ func _draw_mock_window(mock: Node2D) -> void:
 		var w := r.size.x * (0.82 if i % 3 != 2 else 0.5)
 		mock.draw_rect(Rect2(r.position + Vector2(22, 60 + i * 30), Vector2(w - 22, 10)), Color("e3e5ec"))
 	mock.draw_rect(r, Color("c9cbd6"), false, 1.5)
+
+
+# --- reacting to the computer -------------------------------------------------
+
+
+func _reacting() -> bool:
+	return bool(_load_setting("react_to_computer", true))
+
+
+## What it does when it's not doing anything else: dance to music, droop on low battery.
+func _resting_mood() -> Pet.Mood:
+	if not _reacting():
+		return Pet.Mood.IDLE
+	if watch.state.music:
+		return Pet.Mood.DANCE
+	if SystemState.tired(watch.state):
+		return Pet.Mood.TIRED
+	return Pet.Mood.IDLE
+
+
+func _on_system_changed(before: Dictionary, now: Dictionary) -> void:
+	buddy.sweating = _reacting() and now.busy
+	if not _reacting():
+		return
+	for event in SystemState.events(before, now):
+		match event:
+			"music_on", "track_changed":
+				if buddy.mood != Pet.Mood.SLEEP:
+					_remark(event, "♪ Ooh, %s!" % now.track if now.track != "" else "♪ Ooh, music!", 10.0)
+			"battery_low":
+				_remark(event, "I'm getting tired… %d%% battery. Could you plug me in?" % now.battery, 0.0)
+			"battery_critical":
+				_remark(event, "Only %d%% battery left! Plug me in soon?" % now.battery, 0.0)
+				if not _args.has("shot"):
+					OS.create_process("notify-send", ["--app-name=Desktop Pet", "-u", "critical", buddy.pet_name, "Battery at %d%%" % now.battery])
+			"plugged_in":
+				buddy.flash(Pet.Mood.HAPPY, 1.6)
+				_remark(event, "Ahh, that's better!", 0.0)
+			"busy_on":
+				_remark(event, "Phew, your computer's working hard!", 30.0)
+
+
+## Says `text` about `event`, unless it said something about that in the last `minutes`.
+func _remark(event: String, text: String, minutes: float) -> void:
+	var now := Time.get_ticks_msec()
+	if _said_at.has(event) and now - int(_said_at[event]) < minutes * 60000.0:
+		return
+	_said_at[event] = now
+	if panel.visible or buddy.mood == Pet.Mood.SLEEP:
+		return
+	say(text, 3.5)
 
 
 func _sit_on_windows() -> bool:
@@ -1274,6 +1351,9 @@ func _system_prompt() -> String:
 	var prompt := Conversation.system_prompt(buddy.pet_name, buddy.description, Personality.line(_personality)) + "\n" + DayTime.describe(now)
 	if buddy.accessory != "":
 		prompt += "\n" + Conversation.wearing(buddy.accessory)
+	var system := SystemState.describe(watch.state) if _reacting() else ""
+	if system != "":
+		prompt += "\n" + system
 	if _model_caps.has("tools"):
 		prompt += "\nYou can set, list and cancel reminders and timers with your tools. Use them when asked to remind or time something."
 	return prompt
@@ -1519,6 +1599,8 @@ func _rebuild_menu() -> void:
 	menu.add_separator()
 	_fill_choices("Pet size", SIZE_NAMES, MENU_PET, _pet_size)
 	_fill_choices("Text size", SIZE_NAMES, MENU_TEXT, _text_size)
+	menu.add_check_item("React to my computer", MENU_REACT)
+	menu.set_item_checked(menu.get_item_index(MENU_REACT), _reacting())
 	menu.add_check_item("Sit on windows", MENU_SIT)
 	menu.set_item_checked(menu.get_item_index(MENU_SIT), _sit_on_windows())
 	menu.add_check_item("Start on login", MENU_AUTOSTART)
@@ -1572,6 +1654,11 @@ func _on_menu(id: int) -> void:
 			voice.refresh()
 			var hint := Speech.setup_hint(voice.found)
 			say(hint if hint != "" else "Found everything! I can talk and listen now.", 5.0)
+		MENU_REACT:
+			_save_setting("react_to_computer", not _reacting())
+			buddy.sweating = _reacting() and watch.state.busy
+			if buddy.mood in [Pet.Mood.DANCE, Pet.Mood.TIRED]:
+				buddy.mood = _resting_mood()
 		MENU_SIT:
 			_save_setting("sit_on_windows", not _sit_on_windows())
 			if not _sit_on_windows() and _perch_id != "":
