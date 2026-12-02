@@ -59,7 +59,7 @@ func colors() -> PackedStringArray:
 
 
 func _apply_color() -> void:
-	var p: Dictionary = PALETTES[color]
+	var p: Dictionary = PALETTES[color] if PALETTES.has(color) else Palette.from_color(Color(color))
 	_light = p.light
 	_base = p.base
 	_deep = p.deep

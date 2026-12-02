@@ -26,6 +26,7 @@ func _init() -> void:
 	test_markup()
 	test_chat_store()
 	test_reminders()
+	test_palette()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -205,6 +206,10 @@ func test_customise() -> void:
 									out += 1
 				check(out == 0, "%s wearing %s stays in bounds in every mood (%d out)" % [kind, wear, out])
 				check(not sl._accessory_shapes().is_empty(), "%s %s draws something" % [kind, wear])
+			pet.color = "#3366ff"
+			check(pet.color == "#3366ff" and sl.description.contains("blue"), "%s can be any colour, and knows it (%s)" % [kind, sl.description.get_slice(",", 2)])
+			pet.color = "#zzzzzz"
+			check(pet.color == pet.colors()[0], "a bad colour falls back")
 			pet.accessory = "Crown"
 			check(pet.accessory == "", "an unknown accessory means none")
 			pet.pet_scale = 1.15
@@ -368,6 +373,17 @@ func test_reminders() -> void:
 	check(clean.size() == 3 and not clean[0].function.has("index") and clean[0].function.arguments.in_minutes == 2, "tool calls go back as name and arguments only")
 	check(clean[1].function.arguments.a == 1 and clean[2].function.name == "", "string arguments parsed, junk tolerated")
 	check(ChatStore.saveable([{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": []}, {"role": "tool", "content": "ok"}, {"role": "assistant", "content": "Done!"}]).size() == 2, "tool steps aren't saved")
+
+
+func test_palette() -> void:
+	check(Palette.word(Color("ff2a2a")) == "bright red" and Palette.word(Color("2a6cff")) == "bright blue", "bright colours")
+	check(Palette.word(Color("c8b4e6")) == "pale purple" and Palette.word(Color("1a3d1a")) == "deep green", "pale and deep")
+	check(Palette.word(Color("eeeeee")) == "silvery-white" and Palette.word(Color("777777")) == "grey", "greys")
+	check(Palette.word(Color("ff66b2")).ends_with("pink") and Palette.word(Color("33ccbb")).ends_with("teal"), "pink and teal")
+	for hex in ["ff0000", "00ff88", "222244", "ffffff", "ffe066"]:
+		var p := Palette.from_color(Color(hex))
+		check(p.light.get_luminance() > p.base.get_luminance() and p.base.get_luminance() > p.deep.get_luminance(), "#%s shades light to deep" % hex)
+	check(Palette.from_color(Color("ff77aa")).blush != Palette.from_color(Color("77aaff")).blush, "pink jelly gets deeper blush")
 
 
 func test_conversation() -> void:

@@ -20,11 +20,13 @@ var accessory := "":
 		_body.queue_redraw()
 ## The name it has until the user renames it.
 var default_name := "Pet"
-## One of colors(). Setting it recolours the pet; an unknown name picks the default.
+## One of colors(), or any "#rrggbb" for a pet with colours. Setting it recolours the pet;
+## anything else picks the default.
 var color := "":
 	set(v):
 		var names := colors()
-		color = v if names.has(v) else (names[0] if not names.is_empty() else "")
+		var custom := not names.is_empty() and v.begins_with("#") and v.length() == 7 and v.is_valid_html_color()
+		color = v if names.has(v) or custom else (names[0] if not names.is_empty() else "")
 		_apply_color()
 var mood := Mood.IDLE
 var facing := 1.0 ## 1 = right, -1 = left

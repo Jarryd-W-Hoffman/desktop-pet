@@ -9,6 +9,7 @@ extends Node2D
 ##   --menu[=Colour] (open the right-click menu, and a submenu)  --personality=calm  --press[=s] (press and hold it)
 ##   --remind="text" --remind-in=S (a reminder S seconds from now)
 ##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
+##   --color=#ff8800 (any colour)  --pick-color (open the colour wheel)
 ##   --accessory=bow|leaf|top-hat|glasses
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
@@ -40,6 +41,7 @@ const MENU_RECENT := 2500 ## + index into _recent
 const CHATS_PATH := "user://chats.json"
 const REMINDERS_PATH := "user://reminders.json"
 const MENU_FOCUS := 1006
+const MENU_CUSTOM_COLOR := 1007
 const MENU_REMINDER := 2600 ## + index into reminders (cancels it)
 const MAX_TOOL_ROUNDS := 3
 const ALARM_SECONDS := 60.0
@@ -65,6 +67,10 @@ var rename_box: PanelContainer
 var _rename_title: Label
 var _rename_input: LineEdit
 var _rename_field := StyleBoxFlat.new()
+## The colour wheel that Colour ▸ Custom… opens above the pet.
+var color_box: PanelContainer
+var _picker: ColorPicker
+var _color_before := "" ## to put back if you cancel
 var ollama: Ollama
 
 var model := ""
@@ -145,6 +151,7 @@ func _ready() -> void:
 
 	_build_note()
 	_build_rename()
+	_build_color_box()
 	_build_menu()
 
 	_pet_size = int(_args.get("pet-size", _load_setting("pet_size", 1)))
@@ -209,6 +216,8 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(func() -> void: _on_files_dropped(PackedStringArray([str(_args["drop-file"])])))
 	if _args.has("bounce"):
 		get_tree().create_timer(0.5).timeout.connect(_on_double_click)
+	if _args.has("pick-color"):
+		get_tree().create_timer(0.6).timeout.connect(open_color_box)
 	if _args.has("rename"):
 		get_tree().create_timer(0.6).timeout.connect(open_rename)
 	if _args.has("wireframe"):
@@ -243,7 +252,8 @@ func _make_pet() -> void:
 ## The saved colour and name for this kind of pet (or --color / --name for this run).
 func _apply_customisation() -> void:
 	var kind := _pet_kind.to_lower()
-	buddy.color = str(_args.get("color", _load_setting(kind + "_color", ""))).capitalize()
+	var c := str(_args.get("color", _load_setting(kind + "_color", "")))
+	buddy.color = c if c.begins_with("#") else c.capitalize()
 	var wear := str(_args.get("accessory", _load_setting(kind + "_accessory", ""))).replace("-", " ").capitalize()
 	buddy.accessory = wear.replace("Top Hat", "Top hat")
 	var name := PetName.clean(str(_args.get("name", _load_setting(kind + "_name", ""))))
@@ -264,6 +274,12 @@ func _apply_sizes(first: bool = false) -> void:
 	_note_box.set_content_margin_all(10 * ui)
 	_note_box.shadow_size = int(6 * ui)
 	_rename_title.add_theme_font_size_override("font_size", int(13 * ui))
+	_picker.add_theme_constant_override("sv_width", int(150 * ui))
+	_picker.add_theme_constant_override("sv_height", int(150 * ui))
+	_picker.add_theme_constant_override("h_width", int(24 * ui))
+	_picker.add_theme_font_size_override("font_size", int(12 * ui))
+	for b in _picker.find_children("*", "Control", true, false):
+		(b as Control).add_theme_font_size_override("font_size", int(12 * ui))
 	_rename_input.add_theme_font_size_override("font_size", int(14 * ui))
 	_rename_input.custom_minimum_size = Vector2(220 * ui, 0)
 	_rename_field.set_corner_radius_all(int(8 * ui))
@@ -299,6 +315,9 @@ func _layout() -> void:
 		note.size = note.get_combined_minimum_size()
 		var lift := Pet.JUMP_HEIGHT * buddy.pet_scale if _alarm > 0.0 else 0.0 # clear of its jumps
 		note.position = Vector2((size.x - note.size.x) * 0.5, body.position.y - note.size.y - 2 - lift)
+	if color_box.visible:
+		color_box.size = color_box.get_combined_minimum_size()
+		color_box.position = Vector2((size.x - color_box.size.x) * 0.5, maxf(0.0, body.position.y - color_box.size.y - 8))
 	if rename_box.visible:
 		rename_box.size = rename_box.get_combined_minimum_size()
 		rename_box.position = Vector2((size.x - rename_box.size.x) * 0.5, body.position.y - rename_box.size.y - 8)
@@ -349,6 +368,8 @@ func _update_passthrough() -> void:
 	var poly: PackedVector2Array
 	if menu != null and menu.visible:
 		poly = PackedVector2Array() # whole window catches the mouse while the menu is open
+	elif color_box.visible:
+		poly = Passthrough.panel_and_body(Rect2(color_box.position, color_box.size), _body_rect())
 	elif rename_box.visible:
 		poly = Passthrough.panel_and_body(Rect2(rename_box.position, rename_box.size), _body_rect())
 	elif panel.visible:
@@ -522,7 +543,10 @@ func _input(event: InputEvent) -> void:
 			buddy.mood = Pet.Mood.HELD
 			_target_x = -1.0
 	elif event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
-		if rename_box.visible:
+		if color_box.visible:
+			close_color_box(false)
+			get_viewport().set_input_as_handled()
+		elif rename_box.visible:
 			close_rename()
 			get_viewport().set_input_as_handled()
 		elif panel.visible:
@@ -652,6 +676,9 @@ func _on_click() -> void:
 		return
 	if rename_box.visible:
 		close_rename()
+		return
+	if color_box.visible:
+		close_color_box(true)
 		return
 	var was_asleep := buddy.mood == Pet.Mood.SLEEP
 	_wake()
@@ -1032,6 +1059,77 @@ func _build_rename() -> void:
 	add_child(rename_box)
 
 
+func _build_color_box() -> void:
+	color_box = PanelContainer.new()
+	color_box.add_theme_stylebox_override("panel", _note_box)
+	var col := VBoxContainer.new()
+	color_box.add_child(col)
+	_picker = ColorPicker.new()
+	_picker.edit_alpha = false
+	_picker.presets_visible = false
+	_picker.color_modes_visible = false
+	_picker.sliders_visible = false
+	_picker.sampler_visible = false
+	_picker.can_add_swatches = false
+	_picker.hex_visible = true
+	_picker.picker_shape = ColorPicker.SHAPE_OKHSL_CIRCLE
+	_picker.color_changed.connect(func(c: Color) -> void: buddy.color = "#" + c.to_html(false)) # live preview
+	col.add_child(_picker)
+	var done := Button.new()
+	done.text = "Done"
+	done.pressed.connect(close_color_box.bind(true))
+	col.add_child(done)
+	# Match the cream bubble rather than Godot's dark theme.
+	var button := StyleBoxFlat.new()
+	button.bg_color = ChatPanel.ACCENT
+	button.set_corner_radius_all(8)
+	button.set_content_margin_all(6)
+	var hover := button.duplicate() as StyleBoxFlat
+	hover.bg_color = ChatPanel.ACCENT.lightened(0.12)
+	for c: Control in _picker.find_children("*", "Control", true, false) + [done]:
+		if c is Label:
+			c.add_theme_color_override("font_color", ChatPanel.MUTED)
+		elif c is LineEdit:
+			for style in ["normal", "focus"]:
+				c.add_theme_stylebox_override(style, _rename_field)
+			c.add_theme_color_override("font_color", ChatPanel.INK)
+		elif c is Button:
+			for style in ["normal", "focus"]:
+				c.add_theme_stylebox_override(style, button)
+			c.add_theme_stylebox_override("hover", hover)
+			c.add_theme_stylebox_override("pressed", hover)
+			c.add_theme_color_override("font_color", Color.WHITE)
+			c.add_theme_color_override("font_hover_color", Color.WHITE)
+			c.add_theme_color_override("icon_normal_color", Color.WHITE)
+	color_box.visible = false
+	add_child(color_box)
+
+
+## Opens the colour wheel above the pet, starting from its current colour.
+func open_color_box() -> void:
+	panel.visible = false
+	note.visible = false
+	rename_box.visible = false
+	_color_before = buddy.color
+	_picker.color = buddy.get("_base") if buddy.get("_base") is Color else Color.WHITE
+	color_box.visible = true
+	buddy.mood = Pet.Mood.LISTEN
+	_layout()
+
+
+## Keeps the new colour (saving it), or puts the old one back.
+func close_color_box(keep: bool) -> void:
+	color_box.visible = false
+	buddy.mood = Pet.Mood.IDLE
+	if keep:
+		buddy.color = "#" + _picker.color.to_html(false)
+		_save_setting(_pet_kind.to_lower() + "_color", buddy.color)
+		buddy.flash(Pet.Mood.HAPPY, 1.2)
+	else:
+		buddy.color = _color_before
+	_layout()
+
+
 ## Opens the rename box above the pet, with its current name ready to type over.
 func open_rename() -> void:
 	panel.visible = false
@@ -1118,6 +1216,10 @@ func _rebuild_menu() -> void:
 	var colors := buddy.colors()
 	if not colors.is_empty():
 		_fill_choices("Colour", Array(colors), MENU_COLOR, colors.find(buddy.color))
+		var sub_c: PopupMenu = _submenus["Colour"]
+		sub_c.add_separator()
+		sub_c.add_radio_check_item("Custom…", MENU_CUSTOM_COLOR)
+		sub_c.set_item_checked(sub_c.item_count - 1, buddy.color.begins_with("#"))
 	var wear := buddy.accessories()
 	if not wear.is_empty():
 		_fill_choices("Accessory", ["None"] + Array(wear), MENU_ACCESSORY, wear.find(buddy.accessory) + 1)
@@ -1188,6 +1290,8 @@ func _on_menu(id: int) -> void:
 			panel.clear()
 			_chat_id = _new_chat_id()
 			_save_chats()
+		MENU_CUSTOM_COLOR:
+			open_color_box()
 		MENU_FOCUS:
 			_add_reminder(Time.get_unix_time_from_system() + Reminders.FOCUS_MINUTES * 60.0, "Focus time's up! Stretch and take a break.")
 			say("Focus time! I'll tell you in %d minutes." % Reminders.FOCUS_MINUTES, 3.0)

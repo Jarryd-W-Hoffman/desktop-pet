@@ -212,6 +212,11 @@ def colours() -> None:
     names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
     frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
     save(strip(frames, names), "colours")
+    custom = [("#ff5a36", "#ff5a36"), ("#36d6c3", "#36d6c3"), ("#b0b8c8", "#b0b8c8"), ("#3b3f8f", "#3b3f8f")]
+    frames = [shot("--mood=idle", f"--color={c}", wait=1.0) for c, _ in custom]
+    save(strip(frames, [c for _, c in custom]), "custom-colours")
+    img = shot("--mood=idle", "--color=#36d6c3", "--pick-color", wait=1.6)
+    save(on_desktop(img.crop(union_box([img]))), "color-picker")
 
 
 def rename() -> None:
