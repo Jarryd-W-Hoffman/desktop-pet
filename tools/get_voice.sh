@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Sets up Desktop Pet's voice, all running on this computer:
+#   speech out - Piper (https://github.com/rhasspy/piper) and one of its voices
+#   speech in  - whisper.cpp (https://github.com/ggml-org/whisper.cpp), built here, and a model
+# Everything goes in ~/.local/share/desktop-pet/voice (about 250 MB). Then right-click
+# the pet ▸ Voice ▸ Look for speech tools again.
+#
+#   tools/get_voice.sh [--model tiny.en|base.en|small.en] [--voice en_US-amy-medium]
+#                      [--no-piper] [--no-whisper]
+set -euo pipefail
+
+MODEL="base.en"
+VOICE="en_US-amy-medium"
+PIPER=1
+WHISPER=1
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--model) MODEL="$2"; shift ;;
+		--voice) VOICE="$2"; shift ;;
+		--no-piper) PIPER=0 ;;
+		--no-whisper) WHISPER=0 ;;
+		-h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+		*) echo "unknown option: $1" >&2; exit 2 ;;
+	esac
+	shift
+done
+
+DIR="${XDG_DATA_HOME:-$HOME/.local/share}/desktop-pet/voice"
+PIPER_RELEASE="2023.11.14-2"
+WHISPER_TAG="v1.9.6"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$DIR"
+
+fetch() { # url dest
+	echo "  downloading $(basename "$2")…"
+	curl -fL --progress-bar -o "$2.part" "$1" && mv "$2.part" "$2"
+}
+
+if [[ $PIPER == 1 ]]; then
+	echo "Speech out: Piper with the $VOICE voice"
+	if [[ ! -x "$DIR/piper/piper" ]]; then
+		fetch "https://github.com/rhasspy/piper/releases/download/$PIPER_RELEASE/piper_linux_x86_64.tar.gz" "$WORK/piper.tar.gz"
+		tar -C "$DIR" -xzf "$WORK/piper.tar.gz" # unpacks to piper/
+	fi
+	# Voices are named <lang>_<REGION>-<name>-<quality>, stored under lang/lang_REGION/name/quality/.
+	IFS='-' read -r LANG_REGION NAME QUALITY <<<"$VOICE"
+	BASE="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/${LANG_REGION%%_*}/$LANG_REGION/$NAME/$QUALITY/$VOICE.onnx"
+	fetch "$BASE" "$DIR/voice.onnx"
+	fetch "$BASE.json" "$DIR/voice.onnx.json"
+fi
+
+if [[ $WHISPER == 1 ]]; then
+	echo "Speech in: whisper.cpp $WHISPER_TAG with the $MODEL model"
+	if [[ ! -x "$DIR/whisper-cli" ]]; then
+		command -v g++ >/dev/null || { echo "whisper.cpp needs a C++ compiler: sudo apt install build-essential" >&2; exit 1; }
+		CMAKE="$(command -v cmake || true)"
+		if [[ -z "$CMAKE" ]]; then
+			echo "  no cmake: fetching one into a throwaway Python environment…"
+			python3 -m venv "$WORK/venv"
+			"$WORK/venv/bin/pip" install -q cmake
+			CMAKE="$WORK/venv/bin/cmake"
+		fi
+		git clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp "$WORK/whisper.cpp"
+		echo "  building (a few minutes)…"
+		"$CMAKE" -S "$WORK/whisper.cpp" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+			-DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_SDL2=OFF >"$WORK/cmake.log"
+		"$CMAKE" --build "$WORK/build" -j "$(nproc)" --target whisper-cli >>"$WORK/cmake.log" \
+			|| { tail -20 "$WORK/cmake.log" >&2; exit 1; }
+		install -m 755 "$WORK/build/bin/whisper-cli" "$DIR/whisper-cli"
+	fi
+	fetch "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$MODEL.bin" "$DIR/whisper.bin"
+fi
+
+# Round trip: Piper says something, whisper.cpp writes down what it heard.
+if [[ -x "$DIR/piper/piper" && -x "$DIR/whisper-cli" && -f "$DIR/voice.onnx" && -f "$DIR/whisper.bin" ]]; then
+	echo "Checking: Piper speaks, whisper.cpp listens…"
+	echo "Hello, I am your desktop pet." | "$DIR/piper/piper" --model "$DIR/voice.onnx" --output_file "$WORK/said.wav" 2>/dev/null
+	# Piper speaks at 22 kHz and whisper.cpp wants 16 kHz (the app records at 16 kHz), so resample.
+	python3 -I - "$WORK/said.wav" "$WORK/said16.wav" <<'PY'
+import array, sys, wave
+with wave.open(sys.argv[1]) as w:
+    rate, data = w.getframerate(), array.array("h", w.readframes(w.getnframes()))
+n = int(len(data) * 16000 / rate)
+out = array.array("h", (data[min(len(data) - 1, int(i * rate / 16000))] for i in range(n)))
+with wave.open(sys.argv[2], "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(out.tobytes())
+PY
+	HEARD="$("$DIR/whisper-cli" -m "$DIR/whisper.bin" -f "$WORK/said16.wav" -nt -np -l en 2>/dev/null | xargs || true)"
+	echo "  said:  Hello, I am your desktop pet."
+	echo "  heard: ${HEARD:-(nothing)}"
+fi
+echo "Done. Right-click the pet ▸ Voice ▸ Look for speech tools again."

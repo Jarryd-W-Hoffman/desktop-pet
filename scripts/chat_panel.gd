@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal submitted(text: String)
 signal close_requested
+signal mic_pressed
 
 const WIDTH := 340.0 ## at ui_scale 1.0
 const MAX_LOG_HEIGHT := 290.0 ## at ui_scale 1.0
@@ -20,6 +21,9 @@ var _scroll: ScrollContainer
 var _input: LineEdit
 var _model_label: Label
 var _close: Button
+var _mic: Button
+var _mic_idle := StyleBoxFlat.new()
+var _mic_live := StyleBoxFlat.new()
 var _col: VBoxContainer
 var _box := StyleBoxFlat.new()
 var _field := StyleBoxFlat.new()
@@ -83,7 +87,18 @@ func _init() -> void:
 	_input.add_theme_stylebox_override("normal", _field)
 	_input.add_theme_stylebox_override("focus", _focused)
 	_input.text_submitted.connect(_on_submit)
-	_col.add_child(_input)
+	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := HBoxContainer.new()
+	_col.add_child(row)
+	row.add_child(_input)
+	_mic = Button.new()
+	_mic.focus_mode = Control.FOCUS_NONE
+	_mic.tooltip_text = "Talk to me"
+	_mic_idle.bg_color = FIELD
+	_mic_live.bg_color = Color("e2574c")
+	_mic.pressed.connect(func() -> void: mic_pressed.emit())
+	row.add_child(_mic)
+	set_mic("idle")
 	set_ui_scale(ui_scale)
 
 
@@ -104,6 +119,11 @@ func set_ui_scale(f: float) -> void:
 	_log.add_theme_font_size_override("mono_font_size", int(13 * f))
 	_log.add_theme_constant_override("line_separation", int(3 * f))
 	_input.add_theme_font_size_override("font_size", int(14 * f))
+	_mic.add_theme_font_size_override("font_size", int(15 * f))
+	_mic.custom_minimum_size = Vector2(38 * f, 0)
+	for box: StyleBoxFlat in [_mic_idle, _mic_live]:
+		box.set_corner_radius_all(int(10 * f))
+		box.set_content_margin_all(5 * f)
 	for box: StyleBoxFlat in [_field, _focused]:
 		box.set_corner_radius_all(int(10 * f))
 		box.content_margin_left = 10 * f
@@ -112,6 +132,20 @@ func set_ui_scale(f: float) -> void:
 		box.content_margin_bottom = 7 * f
 	_focused.set_border_width_all(maxi(1, int(f)))
 	_render()
+
+
+## The mic button: "idle" (press to talk), "listening" (press to stop) or "busy"
+## (working out what you said).
+func set_mic(state: String) -> void:
+	_mic.text = {"idle": "🎤", "listening": "■", "busy": "…"}.get(state, "🎤")
+	_mic.disabled = state == "busy"
+	var box := _mic_live if state == "listening" else _mic_idle
+	for style in ["normal", "hover", "pressed", "disabled", "focus"]:
+		_mic.add_theme_stylebox_override(style, box)
+	var ink := Color.WHITE if state == "listening" else INK
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+		_mic.add_theme_color_override(c, ink)
+	_input.placeholder_text = "Listening… press ■ to stop" if state == "listening" else ("Working out what you said…" if state == "busy" else "Ask me anything…")
 
 
 ## Tallest the bubble can get (plus its tail), for sizing the window.

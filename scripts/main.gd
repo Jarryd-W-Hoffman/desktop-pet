@@ -10,6 +10,7 @@ extends Node2D
 ##   --remind="text" --remind-in=S (a reminder S seconds from now)
 ##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=#ff8800 (any colour)  --pick-color (open the colour wheel)
+##   --listen-demo (the chat while listening; records nothing)
 ##   --perch=x,y,w,h (pretend a window is there and hop onto it)
 ##   --accessory=bow|leaf|top-hat|glasses
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
@@ -44,6 +45,9 @@ const REMINDERS_PATH := "user://reminders.json"
 const MENU_FOCUS := 1006
 const MENU_CUSTOM_COLOR := 1007
 const MENU_SIT := 1008
+const MENU_SPEAK := 1009
+const MENU_TALK := 1010
+const MENU_VOICE_LOOK := 1011
 const MENU_REMINDER := 2600 ## + index into reminders (cancels it)
 const MAX_TOOL_ROUNDS := 3
 const ALARM_SECONDS := 60.0
@@ -89,6 +93,7 @@ var _perch := Rect2i()
 var _perch_check := 0.0 ## seconds until we look where that window went
 var _hop := {} ## a hop up onto a window: {from, to, t, time, peak}
 var spy: WindowSpy
+var voice: Voice
 const PERCH_CHANCE := 0.25 ## of a wander turning into a hop onto a window
 const PERCH_MARGIN := 50.0 ## px it keeps from a window's corners
 var _target_x := -1.0
@@ -160,6 +165,16 @@ func _ready() -> void:
 	add_child(panel)
 	panel.submitted.connect(_send)
 	panel.close_requested.connect(close_chat)
+	panel.mic_pressed.connect(_toggle_listening)
+	voice = Voice.new()
+	add_child(voice)
+	voice.heard.connect(_on_heard)
+	voice.failed.connect(func(msg: String) -> void:
+		if panel.visible:
+			panel.show_error(msg)
+		else:
+			say(msg, 6.0))
+	voice.state_changed.connect(_on_voice_state)
 	panel.set_pet_name(buddy.pet_name)
 	panel.resized.connect(_layout)
 
@@ -216,6 +231,8 @@ func _ready() -> void:
 				sub.position = menu.position + Vector2i(menu.size.x - 4, int(row * i))
 				if sub.position.x + sub.size.x > get_viewport_rect().size.x: # no room: open to the left
 					sub.position.x = menu.position.x - sub.size.x + 4
+				if sub.position.x < 0: # no room either side: just under its row
+					sub.position = menu.position + Vector2i(28, int(row * (i + 1)) + 6)
 				sub.popup())
 	if _args.has("press"):
 		get_tree().create_timer(0.5).timeout.connect(func() -> void:
@@ -245,6 +262,12 @@ func _ready() -> void:
 		get_tree().create_timer(0.3).timeout.connect(func() -> void: spy.find_perch(_usable))
 	if _args.has("pick-color"):
 		get_tree().create_timer(0.6).timeout.connect(open_color_box)
+	if _args.has("listen-demo"): # screenshots: the chat as it looks while listening (records nothing)
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			open_chat()
+			panel.add_reply("Hi! Press the microphone and tell me what you need.")
+			panel.set_mic("listening")
+			buddy.mood = Pet.Mood.LISTEN)
 	if _args.has("rename"):
 		get_tree().create_timer(0.6).timeout.connect(open_rename)
 	if _args.has("wireframe"):
@@ -714,6 +737,59 @@ func _get_off(hop: bool) -> void:
 	buddy.mood = Pet.Mood.FALL if _falling else Pet.Mood.IDLE
 
 
+# --- voice -------------------------------------------------------------------
+
+
+func _speak_replies() -> bool:
+	return bool(_load_setting("speak_replies", false))
+
+
+func _fill_voice_menu() -> void:
+	var sub: PopupMenu = _submenus["Voice"]
+	sub.clear()
+	sub.add_item("Talk to me" if not voice.listening() else "Stop listening", MENU_TALK)
+	sub.add_check_item("Read replies aloud", MENU_SPEAK)
+	sub.set_item_checked(sub.item_count - 1, _speak_replies() and voice.can_speak())
+	sub.set_item_disabled(sub.item_count - 1, not voice.can_speak())
+	var out: String = {"piper": "Piper", "spd-say": "speech-dispatcher"}.get(voice.found.tts, "not found")
+	sub.add_separator("Speech out: %s" % out)
+	sub.add_separator("Speech in: %s" % ("whisper.cpp" if voice.can_listen() else "not set up"))
+	sub.add_item("Look for speech tools again", MENU_VOICE_LOOK)
+	menu.add_submenu_node_item("Voice", sub)
+
+
+func _toggle_listening() -> void:
+	if voice.listening():
+		voice.stop_listening()
+	else:
+		voice.start_listening()
+
+
+func _on_voice_state() -> void:
+	if voice.listening():
+		panel.set_mic("listening")
+		buddy.mood = Pet.Mood.LISTEN
+	elif voice.transcribing():
+		panel.set_mic("busy")
+		buddy.mood = Pet.Mood.THINK
+	else:
+		panel.set_mic("idle")
+		if buddy.mood in [Pet.Mood.LISTEN, Pet.Mood.THINK] and not ollama.is_busy():
+			buddy.mood = Pet.Mood.LISTEN if panel.visible else Pet.Mood.IDLE
+
+
+func _on_heard(text: String) -> void:
+	if text.is_empty():
+		if panel.visible:
+			panel.show_error("I didn't catch that. Try again?")
+		else:
+			say("I didn't catch that.", 3.0)
+		return
+	if not panel.visible:
+		open_chat()
+	_send(text)
+
+
 ## Its feet have walked past the edge of the screen: carry on onto the next one, falling
 ## if its floor is lower, hopping up if it's higher.
 func _cross_screens(feet_x: float) -> void:
@@ -914,6 +990,8 @@ func open_chat() -> void:
 
 
 func close_chat() -> void:
+	voice.cancel_listening()
+	voice.stop_speaking()
 	panel.visible = false
 	buddy.mood = Pet.Mood.IDLE
 	_idle_time = 0.0
@@ -931,6 +1009,7 @@ func say(text: String, seconds: float) -> void:
 # --- chat -------------------------------------------------------------------
 
 func _send(text: String) -> void:
+	voice.stop_speaking()
 	_ask(text, {"role": "user", "content": text})
 
 
@@ -975,6 +1054,8 @@ func _on_finished() -> void:
 		_drop_last_turn()
 	elif not panel.visible:
 		say("I answered you, click me to read it.", 4.0)
+	elif _speak_replies():
+		voice.speak(String(history[-1].content))
 	_save_chats()
 
 
@@ -1355,7 +1436,7 @@ func _build_menu() -> void:
 	add_child(menu)
 	menu.id_pressed.connect(_on_menu)
 	menu.popup_hide.connect(_update_passthrough.call_deferred)
-	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats", "Reminders", "Accessory"]:
+	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats", "Reminders", "Accessory", "Voice"]:
 		var sub := PopupMenu.new()
 		sub.id_pressed.connect(_on_menu)
 		menu.add_child(sub)
@@ -1420,6 +1501,7 @@ func _rebuild_menu() -> void:
 		rem.add_separator()
 	rem.add_item("Focus for %d minutes" % Reminders.FOCUS_MINUTES, MENU_FOCUS)
 	menu.add_submenu_node_item("Reminders" + (" (%d)" % reminders.size() if not reminders.is_empty() else ""), rem)
+	_fill_voice_menu()
 	menu.add_separator()
 	_fill_choices("Pet size", SIZE_NAMES, MENU_PET, _pet_size)
 	_fill_choices("Text size", SIZE_NAMES, MENU_TEXT, _text_size)
@@ -1464,6 +1546,18 @@ func _on_menu(id: int) -> void:
 		MENU_CLIPBOARD:
 			var text := DisplayServer.clipboard_get()
 			_help_with_text(text if not text.strip_edges().is_empty() else DisplayServer.clipboard_get_primary(), "copied")
+		MENU_SPEAK:
+			_save_setting("speak_replies", not _speak_replies())
+			if not _speak_replies():
+				voice.stop_speaking()
+		MENU_TALK:
+			if not panel.visible:
+				open_chat()
+			_toggle_listening()
+		MENU_VOICE_LOOK:
+			voice.refresh()
+			var hint := Speech.setup_hint(voice.found)
+			say(hint if hint != "" else "Found everything! I can talk and listen now.", 5.0)
 		MENU_SIT:
 			_save_setting("sit_on_windows", not _sit_on_windows())
 			if not _sit_on_windows() and _perch_id != "":

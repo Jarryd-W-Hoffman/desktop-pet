@@ -29,6 +29,7 @@ func _init() -> void:
 	test_palette()
 	test_screens()
 	test_xwin()
+	test_speech()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -433,6 +434,49 @@ func test_xwin() -> void:
 	check(XWin.pick(wins, usable, "a") == 0, "the active window first")
 	check(XWin.pick(wins, usable, "me") == 1, "else the topmost that isn't us or a dock")
 	check(XWin.pick([wins[2], wins[3]], usable, "") == -1, "nothing to sit on")
+
+
+func test_speech() -> void:
+	check(Speech.voice_dir("", "/home/a") == "/home/a/.local/share/desktop-pet/voice", "voice folder")
+	check(Speech.voice_dir("/x", "/home/a") == "/x/desktop-pet/voice", "voice folder honours XDG_DATA_HOME")
+	var files := {}
+	var exists := func(f: String) -> bool: return files.has(f)
+	var cmds := {}
+	var on_path := func(c: String) -> String: return cmds.get(c, "")
+	var none := Speech.detect("/v", exists, on_path)
+	check(none.tts == "" and none.stt == "" and none.recorder == "", "nothing installed")
+	check(Speech.setup_hint(none).contains("microphone"), "no recorder: says so")
+	for c in ["spd-say", "pw-record", "pw-play"]:
+		cmds[c] = "/usr/bin/" + c
+		files["/usr/bin/" + c] = true
+	var basic := Speech.detect("/v", exists, on_path)
+	check(basic.tts == "spd-say" and basic.stt == "" and basic.recorder == "/usr/bin/pw-record", "speech-dispatcher, no whisper")
+	check(Speech.setup_hint(basic).contains("get_voice.sh"), "points at the setup script")
+	for f in ["/v/piper/piper", "/v/voice.onnx", "/v/whisper-cli", "/v/whisper.bin"]:
+		files[f] = true
+	var full := Speech.detect("/v", exists, on_path)
+	check(full.tts == "piper" and full.piper_model == "/v/voice.onnx" and full.player == "/usr/bin/pw-play", "Piper once set up")
+	check(full.stt == "whisper" and full.whisper == "/v/whisper-cli" and Speech.setup_hint(full) == "", "whisper.cpp once set up")
+	files.erase("/v/whisper.bin")
+	check(Speech.detect("/v", exists, on_path).stt == "", "no model, no listening")
+
+	check(Speech.speakable("**Hi** there! 🏃‍♂️ See `ls` and https://x.y/z") == "Hi there! See ls and a link", "markdown, emoji and links go")
+	check(Speech.speakable("Try:\n```gd\nprint(1)\n```\nDone.").contains("some code in the chat") and not Speech.speakable("```\nx = 1\n```").contains("x = 1"), "code isn't read out")
+	check(Speech.speakable("[the docs](http://a.b) say so") == "the docs say so", "link text is kept")
+	var long := "This is a sentence. ".repeat(80)
+	var said := Speech.speakable(long)
+	check(said.length() < Speech.MAX_SPOKEN + 40 and said.ends_with("The rest is in the chat."), "long replies are cut at a sentence")
+
+	var rec := Speech.record_command("/usr/bin/pw-record", "/t/a.wav")
+	check(rec[0] == "/usr/bin/pw-record" and "16000" in rec[1] and rec[1][-1] == "/t/a.wav", "pw-record at 16 kHz")
+	var arec := Speech.record_command("/usr/bin/arecord", "/t/a.wav")
+	check("S16_LE" in arec[1] and "-d" in arec[1], "arecord, with a time limit")
+	check(Speech.whisper_args("/m.bin", "/a.wav", 40).has("8") and Speech.whisper_args("/m.bin", "/a.wav", 0).has("1"), "whisper threads clamped")
+	var say := Speech.piper_command("/p", "/m.onnx", "/usr/bin/pw-play", "it's $(rm -rf ~) \"quoted\"", "/t/s.wav")
+	check(say[0] == "sh" and not String(say[1][1]).contains("rm -rf") and say[1][3] == "it's $(rm -rf ~) \"quoted\"", "text goes in as an argument, never into the script")
+
+	check(Speech.clean_transcript(" [BLANK_AUDIO] ") == "", "silence")
+	check(Speech.clean_transcript(" Remind me to stretch (coughs) in ten minutes.\n") == "Remind me to stretch in ten minutes.", "notes and newlines go")
 
 
 func test_conversation() -> void:
