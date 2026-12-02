@@ -49,6 +49,16 @@ static func _first(paths: Array, exists: Callable) -> String:
 
 ## A reply as it should sound: no code, markdown, links or emoji, and not too long.
 static func speakable(text: String) -> String:
+	var out := clean(text)
+	if out.length() > MAX_SPOKEN:
+		var cut := out.substr(0, MAX_SPOKEN)
+		var stop := maxi(cut.rfind(". "), maxi(cut.rfind("! "), cut.rfind("? ")))
+		out = (cut.substr(0, stop + 1) if stop > MAX_SPOKEN / 2 else cut + "…") + " The rest is in the chat."
+	return out
+
+
+## Text as it should sound, without the length limit.
+static func clean(text: String) -> String:
 	var s := text
 	var fence := RegEx.create_from_string("```[\\s\\S]*?(```|$)")
 	s = fence.sub(s, " (there's some code in the chat) ", true)
@@ -64,11 +74,7 @@ static func speakable(text: String) -> String:
 			continue
 		out += ch
 	out = RegEx.create_from_string("\\s+").sub(out, " ", true).strip_edges()
-	if out.length() > MAX_SPOKEN:
-		var cut := out.substr(0, MAX_SPOKEN)
-		var stop := maxi(cut.rfind(". "), maxi(cut.rfind("! "), cut.rfind("? ")))
-		out = (cut.substr(0, stop + 1) if stop > MAX_SPOKEN / 2 else cut + "…") + " The rest is in the chat."
-	return out
+	return RegEx.create_from_string(" +([.,!?;:])").sub(out, "$1", true) # "files ." once the emoji's gone
 
 
 ## [command, args] that records 16 kHz mono 16-bit WAV (what whisper.cpp wants) to `wav`.
@@ -84,11 +90,11 @@ static func whisper_args(model: String, wav: String, threads: int) -> PackedStri
 	return PackedStringArray(["-m", model, "-f", wav, "-nt", "-np", "-l", "en", "-t", str(clampi(threads, 1, 8))])
 
 
-## [command, args] that speaks `text` with Piper: a shell pipeline, with the text and paths
-## passed as arguments (never pasted into the script), writing a WAV and playing it.
-static func piper_command(piper: String, model: String, player: String, text: String, wav: String) -> Array:
-	var script := "printf '%s' \"$1\" | \"$2\" --model \"$3\" --output_file \"$4\" 2>/dev/null && exec \"$5\" \"$4\""
-	return ["sh", PackedStringArray(["-c", script, "sh", text, piper, model, wav, player])]
+## [command, args] that turns `text` into a WAV with Piper: a shell pipeline, with the text
+## and paths passed as arguments (never pasted into the script).
+static func synth_command(piper: String, model: String, text: String, wav: String) -> Array:
+	var script := "printf '%s' \"$1\" | \"$2\" --model \"$3\" --output_file \"$4\" >/dev/null 2>&1"
+	return ["sh", PackedStringArray(["-c", script, "sh", text, piper, model, wav])]
 
 
 ## What whisper heard, tidied: no [BLANK_AUDIO], (music) or other notes, one line.

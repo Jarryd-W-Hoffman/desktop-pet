@@ -30,6 +30,7 @@ func _init() -> void:
 	test_screens()
 	test_xwin()
 	test_speech()
+	test_sentence_stream()
 	test_wearing()
 	test_ndjson()
 	test_models()
@@ -443,6 +444,36 @@ func test_wearing() -> void:
 	check(Conversation.wearing("Leaf").contains("sprout"), "the sprout grows, it isn't worn")
 
 
+## Feeds `text` to a SentenceStream in `step`-character pieces; returns every sentence said.
+func _stream(text: String, step: int) -> PackedStringArray:
+	var st := SentenceStream.new()
+	var out := PackedStringArray()
+	var i := 0
+	while i < text.length():
+		out.append_array(st.feed(text.substr(i, step)))
+		i += step
+	out.append_array(st.flush())
+	return out
+
+
+func test_sentence_stream() -> void:
+	var st := SentenceStream.new()
+	check(st.feed("Sure! I can ").size() == 1 and st.feed("help with that").is_empty(), "speaks at the first full stop, waits for the next")
+	check(st.flush() == PackedStringArray(["I can help with that"]), "the end of the reply flushes what's left")
+	for step in [1, 3, 7, 1000]:
+		var said := _stream("Pi is 3.14 or so. Neat, right? Here:\n```py\nprint(3.14)\n```\nThat's it!", step)
+		check(said == PackedStringArray(["Pi is 3.14 or so.", "Neat, right?", "Here:", SentenceStream.CODE_NOTE, "That's it!"]), "sentences and code, %d characters at a time (%s)" % [step, said])
+	check(_stream("Use `ls -la` to see **all** files 🙂. Done.", 2) == PackedStringArray(["Use ls -la to see all files.", "Done."]), "markup and emoji go")
+	check(_stream("- one\n- two\n", 4) == PackedStringArray(["one", "two"]), "list items are sentences")
+	check(_stream("```\nunclosed code", 3) == PackedStringArray([SentenceStream.CODE_NOTE]), "an unclosed code block isn't read")
+	check(_stream("...\n🙂\n", 2).is_empty(), "nothing sayable, nothing said")
+	var long := _stream("This sentence is about forty characters. ".repeat(40), 9)
+	var chars := 0
+	for x in long:
+		chars += x.length()
+	check(long[-1] == SentenceStream.REST_NOTE and chars < Speech.MAX_SPOKEN + 60, "long replies stop with a note (%d characters)" % chars)
+
+
 func test_speech() -> void:
 	check(Speech.voice_dir("", "/home/a") == "/home/a/.local/share/desktop-pet/voice", "voice folder")
 	check(Speech.voice_dir("/x", "/home/a") == "/x/desktop-pet/voice", "voice folder honours XDG_DATA_HOME")
@@ -479,7 +510,7 @@ func test_speech() -> void:
 	var arec := Speech.record_command("/usr/bin/arecord", "/t/a.wav")
 	check("S16_LE" in arec[1] and "-d" in arec[1], "arecord, with a time limit")
 	check(Speech.whisper_args("/m.bin", "/a.wav", 40).has("8") and Speech.whisper_args("/m.bin", "/a.wav", 0).has("1"), "whisper threads clamped")
-	var say := Speech.piper_command("/p", "/m.onnx", "/usr/bin/pw-play", "it's $(rm -rf ~) \"quoted\"", "/t/s.wav")
+	var say := Speech.synth_command("/p", "/m.onnx", "it's $(rm -rf ~) \"quoted\"", "/t/s.wav")
 	check(say[0] == "sh" and not String(say[1][1]).contains("rm -rf") and say[1][3] == "it's $(rm -rf ~) \"quoted\"", "text goes in as an argument, never into the script")
 
 	check(Speech.clean_transcript(" [BLANK_AUDIO] ") == "", "silence")

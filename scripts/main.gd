@@ -94,6 +94,7 @@ var _perch_check := 0.0 ## seconds until we look where that window went
 var _hop := {} ## a hop up onto a window: {from, to, t, time, peak}
 var spy: WindowSpy
 var voice: Voice
+var _speech_stream := SentenceStream.new() ## the reply being read aloud, sentence by sentence
 const PERCH_CHANCE := 0.25 ## of a wander turning into a hop onto a window
 const PERCH_MARGIN := 50.0 ## px it keeps from a window's corners
 var _target_x := -1.0
@@ -1015,7 +1016,6 @@ func say(text: String, seconds: float) -> void:
 # --- chat -------------------------------------------------------------------
 
 func _send(text: String) -> void:
-	voice.stop_speaking()
 	_ask(text, {"role": "user", "content": text})
 
 
@@ -1024,6 +1024,8 @@ func _ask(shown: String, message: Dictionary) -> void:
 	_wake()
 	if ollama.is_busy():
 		return
+	voice.stop_speaking()
+	_speech_stream = SentenceStream.new()
 	panel.add_user(shown)
 	if model.is_empty():
 		panel.show_error("No model yet. Pull one with `ollama pull qwen2.5:3b`, then right-click me.")
@@ -1045,6 +1047,9 @@ func _on_token(piece: String) -> void:
 	history[-1].content += piece
 	buddy.mood = Pet.Mood.TALK
 	panel.append_reply(piece)
+	if _speak_replies() and panel.visible:
+		for sentence in _speech_stream.feed(piece): # start talking at the first full stop
+			voice.say(sentence)
 
 
 func _on_finished() -> void:
@@ -1061,7 +1066,8 @@ func _on_finished() -> void:
 	elif not panel.visible:
 		say("I answered you, click me to read it.", 4.0)
 	elif _speak_replies():
-		voice.speak(String(history[-1].content))
+		for sentence in _speech_stream.flush():
+			voice.say(sentence)
 	_save_chats()
 
 

@@ -11,7 +11,14 @@ signal state_changed ## listening/transcribing started or stopped
 var found := {}
 var _rec_pid := -1
 var _rec_time := 0.0
-var _say_pid := -1
+## Speaking is a little pipeline: sentences wait in _queue, Piper turns the next one into a
+## WAV while the one before plays, and the finished WAVs wait in _ready to be played.
+var _queue := PackedStringArray()
+var _ready_wavs := PackedStringArray()
+var _synth_pid := -1
+var _synth_wav := ""
+var _play_pid := -1
+var _wav_n := 0
 var _thread: Thread
 var _wav := ""
 
@@ -53,26 +60,59 @@ func transcribing() -> bool:
 # --- speaking ---------------------------------------------------------------
 
 
+## Says a whole reply (cleaned up and cut short if it's long).
 func speak(text: String) -> void:
 	stop_speaking()
-	var words := Speech.speakable(text)
-	if words.is_empty() or not can_speak():
+	say(Speech.speakable(text))
+
+
+## Adds one already-cleaned sentence to what's being said.
+func say(sentence: String) -> void:
+	if sentence.is_empty() or not can_speak():
 		return
 	if found.tts == "piper":
-		var cmd := Speech.piper_command(found.piper, found.piper_model, found.player, words, OS.get_user_data_dir().path_join("said.wav"))
-		_say_pid = OS.create_process(cmd[0], cmd[1])
+		_queue.append(sentence)
+		_pump()
 	else:
-		OS.create_process("spd-say", PackedStringArray(["--", words]))
+		OS.create_process("spd-say", PackedStringArray(["--", sentence])) # speech-dispatcher queues it
+
+
+func speaking() -> bool:
+	return _synth_pid > 0 or _play_pid > 0 or not _queue.is_empty() or not _ready_wavs.is_empty()
 
 
 func stop_speaking() -> void:
-	if _say_pid > 0:
-		OS.execute("pkill", PackedStringArray(["-P", str(_say_pid)])) # piper and the player
-		if OS.is_process_running(_say_pid):
-			OS.kill(_say_pid)
-		_say_pid = -1
+	_queue.clear()
+	_ready_wavs.clear()
+	for pid in [_synth_pid, _play_pid]:
+		if pid > 0:
+			OS.execute("pkill", PackedStringArray(["-P", str(pid)])) # piper under its shell
+			if OS.is_process_running(pid):
+				OS.kill(pid)
+	_synth_pid = -1
+	_play_pid = -1
 	if found.get("tts", "") == "spd-say":
 		OS.execute("spd-say", PackedStringArray(["-C"]))
+
+
+## Moves the pipeline along: start making the next WAV, play the next one that's ready.
+func _pump() -> void:
+	if _synth_pid > 0 and not OS.is_process_running(_synth_pid):
+		_synth_pid = -1
+		if FileAccess.file_exists(_synth_wav):
+			_ready_wavs.append(_synth_wav)
+	if _synth_pid < 0 and not _queue.is_empty() and _ready_wavs.size() < 2:
+		_wav_n = (_wav_n + 1) % 4
+		_synth_wav = OS.get_user_data_dir().path_join("said-%d.wav" % _wav_n)
+		DirAccess.remove_absolute(_synth_wav)
+		var cmd := Speech.synth_command(found.piper, found.piper_model, _queue[0], _synth_wav)
+		_queue.remove_at(0)
+		_synth_pid = OS.create_process(cmd[0], cmd[1])
+	if _play_pid > 0 and not OS.is_process_running(_play_pid):
+		_play_pid = -1
+	if _play_pid < 0 and not _ready_wavs.is_empty():
+		_play_pid = OS.create_process(found.player, PackedStringArray([_ready_wavs[0]]))
+		_ready_wavs.remove_at(0)
 
 
 # --- listening --------------------------------------------------------------
@@ -128,6 +168,8 @@ func _transcribe(pid: int, whisper: String, model: String, wav: String) -> Strin
 
 
 func _process(delta: float) -> void:
+	if _synth_pid > 0 or _play_pid > 0 or not _queue.is_empty() or not _ready_wavs.is_empty():
+		_pump()
 	if listening():
 		_rec_time += delta
 		if _rec_time > Speech.MAX_RECORD:
