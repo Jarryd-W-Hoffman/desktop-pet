@@ -7,6 +7,7 @@ extends Node2D
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
 ##   --menu[=Colour] (open the right-click menu, and a submenu)  --personality=calm  --press[=s] (press and hold it)
+##   --remind="text" --remind-in=S (a reminder S seconds from now)
 ##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
@@ -35,6 +36,11 @@ const MENU_CLIPBOARD := 1004
 const MENU_NEW_CHAT := 1005
 const MENU_RECENT := 2500 ## + index into _recent
 const CHATS_PATH := "user://chats.json"
+const REMINDERS_PATH := "user://reminders.json"
+const MENU_FOCUS := 1006
+const MENU_REMINDER := 2600 ## + index into reminders (cancels it)
+const MAX_TOOL_ROUNDS := 3
+const ALARM_SECONDS := 60.0
 ## Menu name -> pet script. The first is the default.
 ## Add a pet: subclass Pet (see scripts/pet.gd) and list it here.
 const PETS := {"Slime": "res://scripts/slime.gd"}
@@ -88,6 +94,11 @@ var _chase_time := 0.0 ## > 0 while chasing the pointer
 var _chase_cool := 10.0 ## seconds before it'll chase again
 var _last_mouse := Vector2i.ZERO
 var _mouse_speed := 0.0 ## px/s, smoothed
+var reminders: Array = [] ## see Reminders; soonest first
+var _pending_calls: Array = []
+var _tool_rounds := 0
+var _alarm := 0.0 ## > 0 while a reminder is going off
+var _alarm_hop := 0.0
 var _chat_id := ""
 var _recent: Array = [] ## saved chats you can go back to, newest first
 var _model_caps: Array = [] ## what the current model can do ("vision", "tools"…)
@@ -105,6 +116,7 @@ func _ready() -> void:
 	var win := get_window()
 	win.transparent_bg = true
 	win.title = "Desktop Pet"
+	_add_emoji_fallback(win)
 
 	ollama = Ollama.new()
 	add_child(ollama)
@@ -112,6 +124,7 @@ func _ready() -> void:
 	ollama.token.connect(_on_token)
 	ollama.finished.connect(_on_finished)
 	ollama.failed.connect(_on_failed)
+	ollama.tool_calls.connect(func(calls: Array) -> void: _pending_calls.append_array(calls))
 	ollama.capabilities_listed.connect(func(m: String, caps: Array) -> void:
 		if m == model:
 			_model_caps = caps)
@@ -139,6 +152,7 @@ func _ready() -> void:
 	model = _load_setting("model", "")
 	panel.set_model(model)
 	_load_chats()
+	_load_reminders()
 	if not _args.has("demo"):
 		ollama.list_models()
 
@@ -177,12 +191,16 @@ func _ready() -> void:
 				var row := float(menu.size.y) / maxf(1.0, menu.item_count)
 				sub.reset_size()
 				sub.position = menu.position + Vector2i(menu.size.x - 4, int(row * i))
+				if sub.position.x + sub.size.x > get_viewport_rect().size.x: # no room: open to the left
+					sub.position.x = menu.position.x - sub.size.x + 4
 				sub.popup())
 	if _args.has("press"):
 		get_tree().create_timer(0.5).timeout.connect(func() -> void:
 			buddy.press(true)
 			await get_tree().create_timer(float(_args.press) if str(_args.press).is_valid_float() else 0.6).timeout
 			buddy.press(false))
+	if _args.has("remind"): # --remind="Stretch!" --remind-in=3 (seconds)
+		_add_reminder(Time.get_unix_time_from_system() + float(_args.get("remind-in", "2")), str(_args.remind))
 	if _args.has("clipboard"): # pretend this text was copied, then ask about it
 		get_tree().create_timer(0.6).timeout.connect(func() -> void: _help_with_text(str(_args.clipboard), "copied"))
 	if _args.has("drop-file"): # pretend a file was dragged onto it
@@ -275,7 +293,8 @@ func _layout() -> void:
 		panel.position = Vector2((size.x - panel.size.x) * 0.5, body.position.y - panel.size.y - 14.0 * panel.ui_scale)
 	if note.visible:
 		note.size = note.get_combined_minimum_size()
-		note.position = Vector2((size.x - note.size.x) * 0.5, body.position.y - note.size.y - 2)
+		var lift := Pet.JUMP_HEIGHT * buddy.pet_scale if _alarm > 0.0 else 0.0 # clear of its jumps
+		note.position = Vector2((size.x - note.size.x) * 0.5, body.position.y - note.size.y - 2 - lift)
 	if rename_box.visible:
 		rename_box.size = rename_box.get_combined_minimum_size()
 		rename_box.position = Vector2((size.x - rename_box.size.x) * 0.5, body.position.y - rename_box.size.y - 8)
@@ -373,6 +392,7 @@ func _process(delta: float) -> void:
 		if _click_wait <= 0.0:
 			_on_click()
 	_update_petting(delta, Vector2(mouse - win.position))
+	_update_reminders(delta)
 	if delta > 0.0:
 		var v := Vector2(mouse - _last_mouse).length() / delta
 		_mouse_speed = lerpf(_mouse_speed, v, minf(1.0, delta * 12.0))
@@ -622,6 +642,10 @@ func _update_petting(delta: float, pointer: Vector2) -> void:
 
 
 func _on_click() -> void:
+	if _alarm > 0.0: # a click silences a reminder
+		_stop_alarm()
+		buddy.flash(Pet.Mood.HAPPY, 1.2)
+		return
 	if rename_box.visible:
 		close_rename()
 		return
@@ -708,6 +732,8 @@ func _ask(shown: String, message: Dictionary) -> void:
 		panel.show_error("No model yet. Pull one with `ollama pull qwen2.5:3b`, then right-click me.")
 		ollama.list_models()
 		return
+	_tool_rounds = 0
+	_pending_calls.clear()
 	if shown != message.content:
 		message.shown = shown
 	history.append(message)
@@ -715,7 +741,7 @@ func _ask(shown: String, message: Dictionary) -> void:
 	_reply_open = true
 	panel.start_reply()
 	buddy.mood = Pet.Mood.THINK
-	ollama.chat(model, history.slice(0, history.size() - 1), _system_prompt())
+	ollama.chat(model, history.slice(0, history.size() - 1), _system_prompt(), _tools(message))
 
 
 func _on_token(piece: String) -> void:
@@ -725,12 +751,16 @@ func _on_token(piece: String) -> void:
 
 
 func _on_finished() -> void:
+	if not _pending_calls.is_empty() and _tool_rounds < MAX_TOOL_ROUNDS:
+		_run_tools() # the model asked for tools: run them, then let it answer
+		return
+	_pending_calls.clear()
 	_reply_open = false
 	panel.end_reply()
 	buddy.mood = Pet.Mood.LISTEN if panel.visible else Pet.Mood.IDLE
 	buddy.flash(Pet.Mood.HAPPY, 1.6)
 	if String(history[-1].content).strip_edges().is_empty():
-		history.resize(history.size() - 2)
+		_drop_last_turn()
 	elif not panel.visible:
 		say("I answered you, click me to read it.", 4.0)
 	_save_chats()
@@ -741,7 +771,18 @@ func _on_failed(message: String) -> void:
 	panel.show_error(message)
 	buddy.mood = Pet.Mood.IDLE
 	if history.size() >= 2 and history[-1].role == "assistant":
-		history.resize(history.size() - 2)
+		_drop_last_turn()
+
+
+## Models love emoji; the default font has none, so fall back to the system's emoji font.
+func _add_emoji_fallback(win: Window) -> void:
+	var emoji := SystemFont.new()
+	emoji.font_names = PackedStringArray(["Noto Color Emoji", "Apple Color Emoji", "Twemoji", "Symbola"])
+	var font := ThemeDB.fallback_font.duplicate() as Font
+	font.fallbacks = [emoji]
+	var theme := Theme.new()
+	theme.default_font = font
+	win.theme = theme
 
 
 # --- saved chats ------------------------------------------------------------
@@ -810,11 +851,125 @@ func _restore_chat(chat: Dictionary) -> void:
 			panel.add_reply(m.content)
 
 
+## Removes the last exchange (back to and including your message), when it went nowhere.
+func _drop_last_turn() -> void:
+	while not history.is_empty() and history[-1].role != "user":
+		history.pop_back()
+	if not history.is_empty():
+		history.pop_back()
+
+
+# --- reminders --------------------------------------------------------------
+
+## Tools for this message: reminders, if the model can call tools (and it's not a picture).
+func _tools(message: Dictionary) -> Array:
+	return Reminders.tools() if _model_caps.has("tools") and not message.has("images") else []
+
+
+func _run_tools() -> void:
+	_tool_rounds += 1
+	var calls := Conversation.clean_tool_calls(_pending_calls)
+	var results: Array = []
+	for c: Dictionary in calls:
+		results.append({"role": "tool", "tool_name": c.function.name, "content": _run_tool(c.function.name, c.function.arguments)})
+	_pending_calls.clear()
+	history[-1].tool_calls = calls
+	history.append_array(results)
+	history.append({"role": "assistant", "content": ""})
+	ollama.chat(model, history.slice(0, history.size() - 1), _system_prompt(), Reminders.tools())
+
+
+func _run_tool(name: String, args: Dictionary) -> String:
+	var now_unix := Time.get_unix_time_from_system()
+	match name:
+		"set_reminder":
+			var due := Reminders.due_from(args, now_unix, Time.get_datetime_dict_from_system())
+			var text := str(args.get("message", "")).strip_edges()
+			if due < 0.0 or text.is_empty():
+				return "Not set: give a message and either in_minutes (a number) or at (a time like 15:30)."
+			var r := _add_reminder(due, text)
+			return "Reminder set %s: %s" % [Reminders.describe(r, now_unix), text]
+		"list_reminders":
+			if reminders.is_empty():
+				return "No reminders are set."
+			return "\n".join(reminders.map(func(r: Dictionary) -> String: return "- %s (%s)" % [r.text, Reminders.describe(r, now_unix)]))
+		"cancel_reminder":
+			var res := Reminders.cancel(reminders, str(args.get("message", "")))
+			if res[0].is_empty():
+				return "No reminder matched that."
+			reminders = res[1]
+			_save_reminders()
+			return "Cancelled: " + ", ".join(res[0].map(func(r: Dictionary) -> String: return r.text))
+	return "Unknown tool: " + name
+
+
+func _add_reminder(due: float, text: String) -> Dictionary:
+	var id := "%d-%d" % [int(due), randi() % 100000]
+	reminders = Reminders.add(reminders, id, due, text)
+	_save_reminders()
+	for r: Dictionary in reminders:
+		if r.id == id:
+			return r
+	return {}
+
+
+func _save_reminders() -> void:
+	if _args.has("shot"):
+		return
+	var f := FileAccess.open(REMINDERS_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(reminders, "\t"))
+
+
+func _load_reminders() -> void:
+	if not _args.has("shot"):
+		reminders = Reminders.parse(FileAccess.get_file_as_string(REMINDERS_PATH))
+
+
+## Every frame: sets off reminders that are due, and keeps a ringing one bouncing.
+func _update_reminders(delta: float) -> void:
+	if not reminders.is_empty() and reminders[0].due <= Time.get_unix_time_from_system():
+		var parts := Reminders.split_due(reminders, Time.get_unix_time_from_system())
+		reminders = parts[1]
+		_save_reminders()
+		var late: bool = Time.get_unix_time_from_system() - parts[0][-1].due > 120.0
+		_ring(("While I was away: " if late else "") + "\n".join(parts[0].map(func(r: Dictionary) -> String: return r.text)))
+	if _alarm > 0.0:
+		_alarm -= delta
+		_alarm_hop -= delta
+		if _alarm_hop <= 0.0 and not _pressed:
+			_alarm_hop = 1.1
+			buddy.bounce()
+			buddy.flash(Pet.Mood.WAVE, 1.0)
+		if _alarm <= 0.0:
+			_stop_alarm()
+
+
+func _ring(text: String) -> void:
+	_wake()
+	_alarm = ALARM_SECONDS
+	_alarm_hop = 0.0
+	say("%s\n(click me)" % text, ALARM_SECONDS)
+	if not _args.has("shot"):
+		OS.create_process("notify-send", ["--app-name=Desktop Pet", buddy.pet_name, text])
+		OS.create_process("canberra-gtk-play", ["-i", "complete"])
+
+
+func _stop_alarm() -> void:
+	_alarm = 0.0
+	note.visible = false
+	_note_timer = 0.0
+	_update_passthrough()
+
+
 func _system_prompt() -> String:
 	var now := Time.get_datetime_dict_from_system()
 	if _args.has("hour"):
 		now.hour = int(_args.hour)
-	return Conversation.system_prompt(buddy.pet_name, buddy.description, Personality.line(_personality)) + "\n" + DayTime.describe(now)
+	var prompt := Conversation.system_prompt(buddy.pet_name, buddy.description, Personality.line(_personality)) + "\n" + DayTime.describe(now)
+	if _model_caps.has("tools"):
+		prompt += "\nYou can set, list and cancel reminders and timers with your tools. Use them when asked to remind or time something."
+	return prompt
 
 
 ## The local hour (or --hour=H for testing).
@@ -917,7 +1072,7 @@ func _build_menu() -> void:
 	add_child(menu)
 	menu.id_pressed.connect(_on_menu)
 	menu.popup_hide.connect(_update_passthrough.call_deferred)
-	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats"]:
+	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats", "Reminders"]:
 		var sub := PopupMenu.new()
 		sub.id_pressed.connect(_on_menu)
 		menu.add_child(sub)
@@ -963,6 +1118,18 @@ func _rebuild_menu() -> void:
 	menu.add_item("Rename %s…" % buddy.pet_name, MENU_RENAME)
 	menu.add_separator()
 	menu.add_item("Help with copied text", MENU_CLIPBOARD)
+	var rem: PopupMenu = _submenus["Reminders"]
+	rem.clear()
+	var now := Time.get_unix_time_from_system()
+	if not reminders.is_empty():
+		rem.add_separator("Click one to cancel it")
+	for i in reminders.size():
+		var r: Dictionary = reminders[i]
+		rem.add_item("%s, %s" % [Attachment.snippet(r.text, 22), Reminders.describe(r, now)], MENU_REMINDER + i)
+	if not reminders.is_empty():
+		rem.add_separator()
+	rem.add_item("Focus for %d minutes" % Reminders.FOCUS_MINUTES, MENU_FOCUS)
+	menu.add_submenu_node_item("Reminders" + (" (%d)" % reminders.size() if not reminders.is_empty() else ""), rem)
 	menu.add_separator()
 	_fill_choices("Pet size", SIZE_NAMES, MENU_PET, _pet_size)
 	_fill_choices("Text size", SIZE_NAMES, MENU_TEXT, _text_size)
@@ -987,7 +1154,8 @@ func _open_menu(at: Vector2) -> void:
 	_rebuild_menu()
 	menu.reset_size()
 	var size := get_viewport_rect().size
-	var pos := at - Vector2(0, menu.size.y)
+	# Up and to the left of the pointer, so submenus have room to open to the right.
+	var pos := at - Vector2(menu.size)
 	pos.x = clampf(pos.x, 0, size.x - menu.size.x)
 	pos.y = clampf(pos.y, 0, size.y - menu.size.y)
 	menu.position = Vector2i(pos)
@@ -1013,6 +1181,9 @@ func _on_menu(id: int) -> void:
 			panel.clear()
 			_chat_id = _new_chat_id()
 			_save_chats()
+		MENU_FOCUS:
+			_add_reminder(Time.get_unix_time_from_system() + Reminders.FOCUS_MINUTES * 60.0, "Focus time's up! Stretch and take a break.")
+			say("Focus time! I'll tell you in %d minutes." % Reminders.FOCUS_MINUTES, 3.0)
 		MENU_NEW_CHAT:
 			_new_chat()
 			open_chat()
@@ -1035,6 +1206,11 @@ func _on_menu(id: int) -> void:
 			buddy.color = buddy.colors()[id - MENU_COLOR]
 			_save_setting(_pet_kind.to_lower() + "_color", buddy.color)
 			buddy.flash(Pet.Mood.HAPPY, 1.2)
+		_ when id >= MENU_REMINDER and id < MENU_REMINDER + reminders.size():
+			var r: Dictionary = reminders[id - MENU_REMINDER]
+			reminders.remove_at(id - MENU_REMINDER)
+			_save_reminders()
+			say("Cancelled: %s" % Attachment.snippet(r.text), 2.5)
 		_ when id >= MENU_RECENT and id < MENU_RECENT + _recent.size():
 			var chat: Dictionary = _recent[id - MENU_RECENT]
 			_recent.remove_at(id - MENU_RECENT)

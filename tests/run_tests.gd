@@ -25,6 +25,7 @@ func _init() -> void:
 	test_attachment()
 	test_markup()
 	test_chat_store()
+	test_reminders()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -316,6 +317,36 @@ func test_chat_store() -> void:
 	check(ChatStore.short_date("2026-12-02T15:04:05") == "2 Dec", "short date")
 	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "real", "shown": "short"}], "sys"))
 	check(not body.messages[1].has("shown") and body.messages[1].content == "real", "the model gets the real text, not the bubble's")
+
+
+func test_reminders() -> void:
+	var now := {"hour": 14, "minute": 0, "second": 0}
+	check(Reminders.due_from({"in_minutes": 20}, 1000.0, now) == 2200.0, "in 20 minutes")
+	check(Reminders.due_from({"in_minutes": "5"}, 0.0, now) == 300.0, "minutes as a string")
+	check(Reminders.due_from({"in_minutes": -3}, 0.0, now) < 0.0 and Reminders.due_from({}, 0.0, now) < 0.0, "nonsense is refused")
+	check(Reminders.due_from({"at": "15:30"}, 0.0, now) == 5400.0, "at a later time today")
+	check(Reminders.due_from({"at": "9am"}, 0.0, now) == 19.0 * 3600.0, "a time that's passed means tomorrow")
+	check(Reminders.parse_time("3:30 pm") == [15, 30] and Reminders.parse_time("12am") == [0, 0] and Reminders.parse_time("12pm") == [12, 0], "12-hour times")
+	check(Reminders.parse_time("25:00").is_empty() and Reminders.parse_time("soon").is_empty() and Reminders.parse_time("13pm").is_empty(), "not times")
+	var list := Reminders.add([], "b", 500.0, "later")
+	list = Reminders.add(list, "a", 100.0, " sooner ")
+	check(list[0].id == "a" and list[0].text == "sooner", "kept in order, text trimmed")
+	var parts := Reminders.split_due(list, 200.0)
+	check(parts[0].size() == 1 and parts[1].size() == 1 and parts[1][0].id == "b", "due ones split off")
+	check(Reminders.describe({"due": 1200.0}, 0.0) == "in 20 min" and Reminders.describe({"due": 3900.0}, 0.0) == "in 1 h 5 min", "describes when")
+	var c := Reminders.cancel(list, "LATER")
+	check(c[0].size() == 1 and c[1].size() == 1, "cancel by words, ignoring case")
+	check(Reminders.cancel(list, "")[0].is_empty(), "empty words cancel nothing")
+	check(Reminders.parse("[{\"id\": \"x\", \"due\": 5, \"text\": \"hi\"}, 3, {\"text\": \"no due\"}]").size() == 1 and Reminders.parse("{oops").is_empty(), "saved list read safely")
+	var names := Reminders.tools().map(func(t: Dictionary) -> String: return t.function.name)
+	check(names == ["set_reminder", "list_reminders", "cancel_reminder"], "three tools")
+	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "hi"}], "s", Reminders.tools()))
+	check(body.tools.size() == 3 and not JSON.parse_string(Conversation.body("m", [], "s")).has("tools"), "tools only when given")
+	var raw: Array = JSON.parse_string('[{"function": {"index": 0, "name": "set_reminder", "arguments": {"in_minutes": 2}}}, {"function": {"name": "x", "arguments": "{\\"a\\": 1}"}}, 7]')
+	var clean := Conversation.clean_tool_calls(raw)
+	check(clean.size() == 3 and not clean[0].function.has("index") and clean[0].function.arguments.in_minutes == 2, "tool calls go back as name and arguments only")
+	check(clean[1].function.arguments.a == 1 and clean[2].function.name == "", "string arguments parsed, junk tolerated")
+	check(ChatStore.saveable([{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": []}, {"role": "tool", "content": "ok"}, {"role": "assistant", "content": "Done!"}]).size() == 2, "tool steps aren't saved")
 
 
 func test_conversation() -> void:

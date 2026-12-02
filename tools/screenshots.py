@@ -193,6 +193,13 @@ def reading() -> None:
     save(on_desktop(img.crop(union_box([img]))), "clipboard")
 
 
+def reminder() -> None:
+    frames = [shot("--remind=Time to stretch! 🏃", "--remind-in=1", wait=w) for w in (1.75, 1.95, 2.2)]
+    save(strip(frames, ["", "a reminder goes off", ""]), "reminder")
+    img = shot("--mood=idle", "--menu=Reminders", "--remind=Stretch your legs", "--remind-in=1200", wait=1.8)
+    save(on_desktop(img.crop(union_box([img]))), "reminders-menu")
+
+
 def colours() -> None:
     names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
     frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
@@ -218,7 +225,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:

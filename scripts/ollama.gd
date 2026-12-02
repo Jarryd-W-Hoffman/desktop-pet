@@ -7,6 +7,8 @@ signal models_listed(tags: Array)
 ## What a model can do (from /api/show): "completion", "vision", "tools"…
 signal capabilities_listed(model: String, capabilities: Array)
 signal token(text: String)
+## The model wants to call tools: [{"function": {"name", "arguments"}}].
+signal tool_calls(calls: Array)
 signal finished
 signal failed(message: String)
 
@@ -76,10 +78,10 @@ func _on_tags(result: int, code: int, _headers: PackedStringArray, body: PackedB
 	models_listed.emit(parsed.get("models", []) if parsed is Dictionary else [])
 
 
-func chat(model: String, history: Array, system: String) -> void:
+func chat(model: String, history: Array, system: String, tools: Array = []) -> void:
 	cancel()
 	_client = HTTPClient.new()
-	_pending_body = Conversation.body(model, history, system)
+	_pending_body = Conversation.body(model, history, system, tools)
 	_buffer = PackedByteArray()
 	_sent = false
 	var err := _client.connect_to_host(host, port, TLSOptions.client() if tls else null)
@@ -129,9 +131,12 @@ func _handle(objects: Array) -> void:
 		if obj.has("error"):
 			_fail(str(obj.error))
 			return
-		var piece: String = obj.get("message", {}).get("content", "")
+		var msg: Dictionary = obj.get("message", {})
+		var piece: String = msg.get("content", "")
 		if not piece.is_empty():
 			token.emit(piece)
+		if msg.get("tool_calls") is Array and not msg.tool_calls.is_empty():
+			tool_calls.emit(msg.tool_calls)
 		if obj.get("done", false):
 			_complete()
 			return

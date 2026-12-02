@@ -11,6 +11,8 @@ const TITLE_LENGTH := 32
 static func saveable(history: Array) -> Array:
 	var out: Array = []
 	for m: Dictionary in history:
+		if m.role not in ["user", "assistant"] or (m.role == "assistant" and String(m.content).strip_edges().is_empty()):
+			continue # tool calls and their results belong to that moment, not the saved chat
 		var copy := {"role": m.role, "content": m.content}
 		if m.has("shown"):
 			copy.shown = m.shown
