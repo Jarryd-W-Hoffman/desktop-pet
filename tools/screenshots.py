@@ -200,6 +200,11 @@ def reminder() -> None:
     save(on_desktop(img.crop(union_box([img]))), "reminders-menu")
 
 
+def perching() -> None:
+    frames = [shot("--mood=idle", "--perch=demo", wait=w) for w in (0.25, 2.5)]
+    save(strip(frames, ["spots a window…", "…and hops up to sit on it"], cols=2), "perching")
+
+
 def accessories() -> None:
     wear = [("bow", "Bow"), ("leaf", "Leaf"), ("top-hat", "Top hat"), ("glasses", "Glasses")]
     frames = [shot("--mood=idle", f"--accessory={a}", wait=1.0) for a, _ in wear]
@@ -238,7 +243,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, accessories, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, perching, accessories, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:

@@ -28,6 +28,7 @@ func _init() -> void:
 	test_reminders()
 	test_palette()
 	test_screens()
+	test_xwin()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -395,6 +396,41 @@ func test_screens() -> void:
 	check(Screens.at([], Vector2.ZERO) == -1, "no screens")
 	check(Screens.beside(screens, 0, 1) == 1 and Screens.beside(screens, 1, -1) == 0, "side by side")
 	check(Screens.beside(screens, 0, -1) == -1 and Screens.beside(screens, 2, 1) == -1, "nothing beside")
+
+
+func test_xwin() -> void:
+	check(XWin.parse_ids("_NET_CLIENT_LIST_STACKING(WINDOW): window id # 0x1600007, 0x2a00003") == PackedStringArray(["0x1600007", "0x2a00003"]), "window ids")
+	check(XWin.parse_ids("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x0").is_empty(), "no active window")
+	check(XWin.parse_ids("").is_empty() and XWin.parse_ids("_NET_CLIENT_LIST_STACKING:  not found.").is_empty(), "no xprop")
+	var geo := XWin.parse_geometry("""
+  Absolute upper-left X:  2706
+  Absolute upper-left Y:  1128
+  Relative upper-left X:  0
+  Width: 722
+  Height: 1176
+  Map State: IsViewable
+""")
+	check(geo.rect == Rect2i(2706, 1128, 722, 1176) and geo.viewable, "geometry")
+	check(not XWin.parse_geometry("xwininfo: error: No such window").viewable, "a closed window")
+	check(not XWin.parse_geometry("  Absolute upper-left X:  1\n  Absolute upper-left Y:  2\n  Width: 3\n  Height: 4\n  Map State: IsUnMapped").viewable, "a minimised window")
+	check(XWin.parse_extents("_NET_FRAME_EXTENTS(CARDINAL) = 0, 0, 37, 0") == [0, 0, 37, 0], "frame extents")
+	check(XWin.parse_extents("_GTK_FRAME_EXTENTS:  not found.") == [0, 0, 0, 0], "no extents")
+	check(XWin.visible_rect(Rect2i(100, 137, 800, 600), [0, 0, 37, 0], [0, 0, 0, 0]) == Rect2i(100, 100, 800, 637), "a title bar counts")
+	check(XWin.visible_rect(Rect2i(100, 100, 800, 600), [0, 0, 0, 0], [20, 20, 15, 25]) == Rect2i(120, 115, 760, 560), "GTK shadows don't")
+	var usable := Rect2i(0, 0, 1920, 1050)
+	check(XWin.sittable(Rect2i(300, 400, 900, 500), usable), "a normal window")
+	check(not XWin.sittable(Rect2i(300, 400, 120, 500), usable), "too narrow")
+	check(not XWin.sittable(Rect2i(0, 0, 1920, 1050), usable), "maximised: no room above")
+	check(not XWin.sittable(Rect2i(300, 1020, 900, 500), usable), "almost off the bottom")
+	var wins := [
+		{"id": "a", "rect": Rect2i(300, 400, 900, 500), "viewable": true, "normal": true, "own": false},
+		{"id": "b", "rect": Rect2i(200, 300, 700, 500), "viewable": true, "normal": true, "own": false},
+		{"id": "me", "rect": Rect2i(200, 300, 700, 500), "viewable": true, "normal": true, "own": true},
+		{"id": "dock", "rect": Rect2i(200, 600, 700, 50), "viewable": true, "normal": false, "own": false},
+	]
+	check(XWin.pick(wins, usable, "a") == 0, "the active window first")
+	check(XWin.pick(wins, usable, "me") == 1, "else the topmost that isn't us or a dock")
+	check(XWin.pick([wins[2], wins[3]], usable, "") == -1, "nothing to sit on")
 
 
 func test_conversation() -> void:

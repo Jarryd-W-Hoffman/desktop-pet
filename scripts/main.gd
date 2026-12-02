@@ -10,6 +10,7 @@ extends Node2D
 ##   --remind="text" --remind-in=S (a reminder S seconds from now)
 ##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=#ff8800 (any colour)  --pick-color (open the colour wheel)
+##   --perch=x,y,w,h (pretend a window is there and hop onto it)
 ##   --accessory=bow|leaf|top-hat|glasses
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
@@ -42,6 +43,7 @@ const CHATS_PATH := "user://chats.json"
 const REMINDERS_PATH := "user://reminders.json"
 const MENU_FOCUS := 1006
 const MENU_CUSTOM_COLOR := 1007
+const MENU_SIT := 1008
 const MENU_REMINDER := 2600 ## + index into reminders (cancels it)
 const MAX_TOOL_ROUNDS := 3
 const ALARM_SECONDS := 60.0
@@ -81,6 +83,14 @@ var _args := {}
 var _feet := Vector2.ZERO ## where the pet's feet are, in screen space
 var _pet_y := -1.0 ## the pet's feet inside the window (window y), see _place_pet()
 var _usable := Rect2i()
+## Sitting on another window's top edge: its X11 id and visible rect ("" = on the floor).
+var _perch_id := ""
+var _perch := Rect2i()
+var _perch_check := 0.0 ## seconds until we look where that window went
+var _hop := {} ## a hop up onto a window: {from, to, t, time, peak}
+var spy: WindowSpy
+const PERCH_CHANCE := 0.25 ## of a wander turning into a hop onto a window
+const PERCH_MARGIN := 50.0 ## px it keeps from a window's corners
 var _target_x := -1.0
 var _wander_timer := 3.0
 var _idle_time := 0.0
@@ -138,6 +148,9 @@ func _ready() -> void:
 		if m == model:
 			_model_caps = caps)
 	win.files_dropped.connect(_on_files_dropped)
+	spy = WindowSpy.new()
+	add_child(spy)
+	spy.found.connect(_on_window_found)
 
 	_pet_kind = str(_args.get("pet", _load_setting("pet", PETS.keys()[0]))).capitalize()
 	_make_pet()
@@ -217,6 +230,19 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(func() -> void: _on_files_dropped(PackedStringArray([str(_args["drop-file"])])))
 	if _args.has("bounce"):
 		get_tree().create_timer(0.5).timeout.connect(_on_double_click)
+	if _args.has("perch"): # pretend there's a window at x,y,w,h and hop onto it
+		var n := str(_args.perch).split_floats(",")
+		if n.size() == 4:
+			spy.fake = Rect2i(int(n[0]), int(n[1]), int(n[2]), int(n[3]))
+		elif _args.perch == "demo": # screenshots: a pretend app window beside the pet, drawn in
+			spy.fake = Rect2i(int(_feet.x) - 200, int(_feet.y) - 300, 560, 420)
+			var mock := Node2D.new()
+			mock.draw.connect(_draw_mock_window.bind(mock))
+			add_child(mock)
+			move_child(mock, 0)
+			mock.set_process(true)
+			get_tree().process_frame.connect(mock.queue_redraw)
+		get_tree().create_timer(0.3).timeout.connect(func() -> void: spy.find_perch(_usable))
 	if _args.has("pick-color"):
 		get_tree().create_timer(0.6).timeout.connect(open_color_box)
 	if _args.has("rename"):
@@ -332,7 +358,7 @@ func _hang() -> float:
 
 ## Where the feet rest on the floor (screen y).
 func _ground_y() -> float:
-	return _usable.end.y - 6.0
+	return (_perch.position.y if _perch_id != "" else _usable.end.y) - 6.0
 
 
 ## Puts the pet's feet at screen (window x, feet_y). The window keeps room under the feet
@@ -460,6 +486,15 @@ func _process(delta: float) -> void:
 		buddy.drag_moved(_feet - before)
 		return
 
+	if not _hop.is_empty():
+		_update_hop(delta)
+		return
+	if _perch_id != "":
+		_perch_check -= delta
+		if _perch_check <= 0.0:
+			_perch_check = 0.5
+			spy.follow(_perch_id)
+
 	if _falling:
 		_fall_v += GRAVITY * delta
 		var y := _feet.y + _fall_v * delta
@@ -493,7 +528,7 @@ func _process(delta: float) -> void:
 		_chase(delta, mouse)
 		return
 	var pointer_dx := float(mouse.x) - _feet.x
-	if _chase_cool <= 0.0 and not _args.has("no-wander") and not _body_rect().has_point(Vector2(mouse - win.position)) \
+	if _perch_id == "" and _chase_cool <= 0.0 and not _args.has("no-wander") and not _body_rect().has_point(Vector2(mouse - win.position)) \
 			and Chase.tempting(pointer_dx, _ground_y() - mouse.y, _mouse_speed) and randf() < Chase.CHANCE * delta:
 		_chase_time = Chase.GIVE_UP
 		_target_x = -1.0
@@ -508,6 +543,9 @@ func _process(delta: float) -> void:
 			buddy.mood = Pet.Mood.WALK
 			_wx += signf(dx) * minf(WALK_SPEED * delta, absf(dx))
 			var feet_x := _wx + win.size.x * 0.5
+			if _perch_id != "" and (feet_x < _perch.position.x + 10 or feet_x > _perch.end.x - 10):
+				_get_off(true) # walked off the end of the window
+				return
 			if not Rect2(_usable).has_point(Vector2(feet_x, _usable.end.y - 1)):
 				_cross_screens(feet_x) # walked over the edge onto the next screen
 				return
@@ -521,7 +559,14 @@ func _process(delta: float) -> void:
 		_wander_timer = randf_range(6.0, 16.0)
 		var dir := -1 if randf() < 0.5 else 1
 		var next := Screens.beside(_screens(), Screens.at(_screens(), _feet), dir)
-		if next >= 0 and randf() < 0.2:
+		if _perch_id != "":
+			if randf() < 0.3: # wander off the end and drop down
+				_target_x = (_perch.position.x if dir < 0 else _perch.end.x) - win.size.x * 0.5
+			else:
+				_target_x = randf_range(_perch.position.x + PERCH_MARGIN, _perch.end.x - PERCH_MARGIN) - win.size.x * 0.5
+		elif _sit_on_windows() and randf() < PERCH_CHANCE:
+			spy.find_perch(_usable)
+		elif next >= 0 and randf() < 0.2:
 			# Off to visit the screen next door.
 			var r: Rect2i = _screens()[next]
 			_target_x = (r.position.x + 150.0 if dir > 0 else r.end.x - 150.0 - win.size.x)
@@ -585,6 +630,88 @@ func _input(event: InputEvent) -> void:
 		elif panel.visible:
 			close_chat()
 			get_viewport().set_input_as_handled()
+
+
+## The pretend window for --perch=demo screenshots: a title bar and a few lines of "text".
+func _draw_mock_window(mock: Node2D) -> void:
+	var r := Rect2(Vector2(spy.fake.position - get_window().position), Vector2(spy.fake.size))
+	mock.draw_rect(Rect2(r.position + Vector2(0, 6), r.size), Color(0, 0, 0, 0.12))
+	mock.draw_rect(r, Color("fbfbfd"))
+	mock.draw_rect(Rect2(r.position, Vector2(r.size.x, 34)), Color("e6e7ee"))
+	for i in 3:
+		mock.draw_circle(r.position + Vector2(r.size.x - 22 - i * 22, 17), 6, Color("c4c6d2"))
+	for i in 6:
+		var w := r.size.x * (0.82 if i % 3 != 2 else 0.5)
+		mock.draw_rect(Rect2(r.position + Vector2(22, 60 + i * 30), Vector2(w - 22, 10)), Color("e3e5ec"))
+	mock.draw_rect(r, Color("c9cbd6"), false, 1.5)
+
+
+func _sit_on_windows() -> bool:
+	return bool(_load_setting("sit_on_windows", true))
+
+
+## WindowSpy answered: a window to hop onto, or where the one we're sitting on is now.
+func _on_window_found(id: String, rect: Rect2i) -> void:
+	if _dragging or _pressed or panel.visible or rename_box.visible or color_box.visible:
+		return
+	if _perch_id != "":
+		if id != _perch_id or not _hop.is_empty():
+			return
+		if rect.size == Vector2i.ZERO or not XWin.sittable(rect, _usable):
+			_get_off(false) # closed, minimised or moved somewhere it can't sit
+		elif rect != _perch:
+			# The window moved: ride along with it.
+			var win := get_window()
+			var dx := float(rect.position.x - _perch.position.x)
+			_perch = rect
+			_wx = clampf(_wx + dx, _perch.position.x + 10 - win.size.x * 0.5, _perch.end.x - 10 - win.size.x * 0.5)
+			if _target_x >= 0.0:
+				_target_x += dx
+			_place_pet(int(_wx), _ground_y())
+		return
+	if id == "" or rect.size == Vector2i.ZERO or buddy.mood == Pet.Mood.SLEEP or _falling:
+		return
+	_hop_onto(id, rect)
+
+
+## Jumps in an arc from where it stands up onto the top edge of window `rect`.
+func _hop_onto(id: String, rect: Rect2i) -> void:
+	var to_x := clampf(_feet.x, rect.position.x + PERCH_MARGIN, rect.end.x - PERCH_MARGIN)
+	var to := Vector2(to_x, rect.position.y - 6.0)
+	var dist := _feet.distance_to(to)
+	_hop = {"from": _feet, "to": to, "t": 0.0, "time": clampf(0.35 + dist / 1400.0, 0.45, 1.1), "peak": maxf(0.0, _feet.y - to.y) * 0.5 + 60.0} # clears the edge, then drops onto it
+	_perch_id = id
+	_perch = rect
+	_target_x = -1.0
+	if absf(to.x - _feet.x) > 4.0:
+		buddy.facing = signf(to.x - _feet.x)
+	buddy.squish(0.4) # crouch for the jump
+	buddy.mood = Pet.Mood.HAPPY
+
+
+func _update_hop(delta: float) -> void:
+	_hop.t += delta
+	var k := clampf(_hop.t / _hop.time, 0.0, 1.0)
+	var p: Vector2 = (_hop.from as Vector2).lerp(_hop.to, k)
+	p.y -= 4.0 * float(_hop.peak) * k * (1.0 - k)
+	_wx = p.x - get_window().size.x * 0.5
+	_place_pet(int(_wx), p.y)
+	if k >= 1.0:
+		_hop = {}
+		buddy.land(0.45)
+		buddy.mood = Pet.Mood.IDLE
+		_wander_timer = randf_range(4.0, 10.0)
+
+
+## Leaves the window it's sitting on and falls to the floor; `hop` gives it a little jump off.
+func _get_off(hop: bool) -> void:
+	_perch_id = ""
+	_perch = Rect2i()
+	_hop = {}
+	_target_x = -1.0
+	_fall_v = -420.0 if hop else 0.0
+	_falling = _feet.y < _ground_y() - 0.5
+	buddy.mood = Pet.Mood.FALL if _falling else Pet.Mood.IDLE
 
 
 ## Its feet have walked past the edge of the screen: carry on onto the next one, falling
@@ -749,6 +876,9 @@ func _on_click() -> void:
 
 
 func _drop() -> void:
+	_perch_id = ""
+	_perch = Rect2i()
+	_hop = {}
 	_place_on_floor(false)
 	var win := get_window()
 	var x := clampi(win.position.x, _usable.position.x, _usable.end.x - win.size.x)
@@ -1293,6 +1423,8 @@ func _rebuild_menu() -> void:
 	menu.add_separator()
 	_fill_choices("Pet size", SIZE_NAMES, MENU_PET, _pet_size)
 	_fill_choices("Text size", SIZE_NAMES, MENU_TEXT, _text_size)
+	menu.add_check_item("Sit on windows", MENU_SIT)
+	menu.set_item_checked(menu.get_item_index(MENU_SIT), _sit_on_windows())
 	menu.add_check_item("Start on login", MENU_AUTOSTART)
 	menu.set_item_checked(menu.get_item_index(MENU_AUTOSTART), FileAccess.file_exists(_autostart_path()))
 	menu.add_separator()
@@ -1332,6 +1464,10 @@ func _on_menu(id: int) -> void:
 		MENU_CLIPBOARD:
 			var text := DisplayServer.clipboard_get()
 			_help_with_text(text if not text.strip_edges().is_empty() else DisplayServer.clipboard_get_primary(), "copied")
+		MENU_SIT:
+			_save_setting("sit_on_windows", not _sit_on_windows())
+			if not _sit_on_windows() and _perch_id != "":
+				_get_off(true)
 		MENU_AUTOSTART:
 			_set_autostart(not FileAccess.file_exists(_autostart_path()))
 		MENU_CLEAR:
