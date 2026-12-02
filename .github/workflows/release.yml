@@ -1,0 +1,38 @@
+name: Release
+
+# Push a tag like v0.2.0 to build the Linux package and attach it to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and the Linux export templates
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -sSLo godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" && unzip -q godot.zip && rm godot.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          curl -sSLo tpz.zip "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          unzip -q -j tpz.zip "templates/linux_*x86_64*" "templates/version.txt" -d "$dest" && rm tpz.zip
+      - name: Test
+        run: |
+          ~/godot/godot --headless --path . --import
+          ~/godot/godot --headless --path . -s tests/run_tests.gd # exits 1 if any check fails
+      - name: Package
+        run: GODOT=~/godot/godot tools/package.sh "${GITHUB_REF_NAME}"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz --title "Desktop Pet $GITHUB_REF_NAME" --generate-notes
