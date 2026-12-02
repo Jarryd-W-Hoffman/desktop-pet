@@ -37,6 +37,20 @@ static func prompt(file_name: String, text: String, ask: String) -> String:
 	return "Here's a file called %s:\n```\n%s\n```%s\n%s" % [file_name, body.replace("```", "'''"), note, ask]
 
 
+const CLIPBOARD_ASK := "What's this? If it's an error, say what's wrong and how to fix it. If it's writing, offer a tidier version. Otherwise explain it briefly."
+
+
+## The message for text you copied or highlighted.
+static func clipboard_prompt(text: String) -> String:
+	return prompt("my clipboard", text, CLIPBOARD_ASK).replace("Here's a file called my clipboard:", "Here's some text I copied:")
+
+
+## The bubble's short version of the copied text: its first line, cut short.
+static func snippet(text: String, length := 40) -> String:
+	var first := text.strip_edges().get_slice("\n", 0).strip_edges()
+	return first if first.length() <= length else first.left(length - 1).strip_edges() + "…"
+
+
 ## What the bubble shows instead of the whole file.
 static func label(file_name: String, ask: String) -> String:
 	return "File: %s · %s" % [file_name, ask]

@@ -7,7 +7,7 @@ extends Node2D
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
 ##   --menu[=Colour] (open the right-click menu, and a submenu)  --personality=calm  --press[=s] (press and hold it)
-##   --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
+##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
@@ -31,6 +31,7 @@ const MENU_COLOR := 2300 ## + index into buddy.colors()
 const MENU_PERSONALITY := 2400 ## + index into Personality.NAMES
 const MENU_RENAME := 1002
 const MENU_AUTOSTART := 1003
+const MENU_CLIPBOARD := 1004
 ## Menu name -> pet script. The first is the default.
 ## Add a pet: subclass Pet (see scripts/pet.gd) and list it here.
 const PETS := {"Slime": "res://scripts/slime.gd"}
@@ -176,6 +177,8 @@ func _ready() -> void:
 			buddy.press(true)
 			await get_tree().create_timer(float(_args.press) if str(_args.press).is_valid_float() else 0.6).timeout
 			buddy.press(false))
+	if _args.has("clipboard"): # pretend this text was copied, then ask about it
+		get_tree().create_timer(0.6).timeout.connect(func() -> void: _help_with_text(str(_args.clipboard), "copied"))
 	if _args.has("drop-file"): # pretend a file was dragged onto it
 		get_tree().create_timer(0.6).timeout.connect(func() -> void: _on_files_dropped(PackedStringArray([str(_args["drop-file"])])))
 	if _args.has("bounce"):
@@ -474,6 +477,10 @@ func _input(event: InputEvent) -> void:
 				else:
 					_click_wait = DOUBLE_CLICK
 				get_viewport().set_input_as_handled()
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed and on_body:
+			# The X11 habit: middle-click pastes what you've highlighted.
+			_help_with_text(DisplayServer.clipboard_get_primary(), "highlighted")
+			get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and on_body:
 			_open_menu(mb.position)
 			get_viewport().set_input_as_handled()
@@ -562,6 +569,21 @@ func _on_files_dropped(files: PackedStringArray) -> void:
 	if not panel.visible:
 		open_chat()
 	_ask(Attachment.label(name, ask), message)
+
+
+## Asks the model about some text you copied or highlighted.
+func _help_with_text(text: String, how: String) -> void:
+	_wake()
+	if text.strip_edges().is_empty():
+		say("You haven't %s anything yet!" % how, 2.5)
+		return
+	if ollama.is_busy():
+		say("Hang on, I'm still answering!", 2.5)
+		return
+	buddy.squish(0.4)
+	if not panel.visible:
+		open_chat()
+	_ask("\"%s\" · What's this?" % Attachment.snippet(text), {"role": "user", "content": Attachment.clipboard_prompt(text)})
 
 
 func _on_double_click() -> void:
@@ -865,6 +887,8 @@ func _rebuild_menu() -> void:
 	_fill_choices("Personality", Personality.NAMES, MENU_PERSONALITY, Personality.NAMES.find(_personality))
 	menu.add_item("Rename %s…" % buddy.pet_name, MENU_RENAME)
 	menu.add_separator()
+	menu.add_item("Help with copied text", MENU_CLIPBOARD)
+	menu.add_separator()
 	_fill_choices("Pet size", SIZE_NAMES, MENU_PET, _pet_size)
 	_fill_choices("Text size", SIZE_NAMES, MENU_TEXT, _text_size)
 	menu.add_check_item("Start on login", MENU_AUTOSTART)
@@ -894,6 +918,9 @@ func _on_menu(id: int) -> void:
 			get_tree().quit()
 		MENU_RENAME:
 			open_rename()
+		MENU_CLIPBOARD:
+			var text := DisplayServer.clipboard_get()
+			_help_with_text(text if not text.strip_edges().is_empty() else DisplayServer.clipboard_get_primary(), "copied")
 		MENU_AUTOSTART:
 			_set_autostart(not FileAccess.file_exists(_autostart_path()))
 		MENU_CLEAR:

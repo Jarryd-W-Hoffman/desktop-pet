@@ -37,7 +37,7 @@ def shot(*args: str, wait: float = 1.2) -> Image.Image:
         fixed = ("--pet-size=1", "--text-size=1", "--color=mint", "--name=Mochi")
         sizes = [a for a in fixed if not any(x.split("=")[0] == a.split("=")[0] for x in args)]
         cmd = [GODOT, "--path", str(ROOT), "--", *args, *sizes, "--no-wander", f"--shot={path}", f"--wait={wait}"]
-        subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+        subprocess.run(cmd, capture_output=True, timeout=wait + 60, check=False)
         if not path.exists():
             sys.exit(f"no screenshot from: {' '.join(args)}")
         return Image.open(path).convert("RGBA")
@@ -179,6 +179,20 @@ def daytime() -> None:
     save(strip(frames, ["", "a big yawn", ""]), "yawn")
 
 
+ERROR = """Traceback (most recent call last):
+  File "app.py", line 3, in <module>
+    total = price * qty
+TypeError: can't multiply sequence by non-int of type 'str'"""
+
+
+def reading() -> None:
+    """Needs a live Ollama (OLLAMA_HOST) with qwen2.5:3b: these wait for real answers."""
+    img = shot(f"--drop-file={ROOT / 'docs/samples/standup-notes.txt'}", "--no-wander", wait=40)
+    save(on_desktop(img.crop(union_box([img]))), "drop-file")
+    img = shot(f"--clipboard={ERROR}", wait=35)
+    save(on_desktop(img.crop(union_box([img]))), "clipboard")
+
+
 def colours() -> None:
     names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
     frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
@@ -204,7 +218,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:

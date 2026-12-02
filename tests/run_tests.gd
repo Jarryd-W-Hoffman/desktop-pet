@@ -23,6 +23,7 @@ func _init() -> void:
 	test_day_time()
 	test_chase()
 	test_attachment()
+	test_markup()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -273,7 +274,22 @@ func test_attachment() -> void:
 	var long := Attachment.prompt("big.txt", "x".repeat(10000), "Go.")
 	check(long.contains("first 6000 characters") and long.length() < 6200, "long files are cut, and it says so")
 	check(not Attachment.prompt("f", "a ``` b", "Go.").contains("a ``` b"), "fences inside the file can't break out")
+	var c := Attachment.clipboard_prompt("TypeError: x is undefined")
+	check(c.begins_with("Here's some text I copied:\n```\nTypeError") and c.contains("how to fix it"), "clipboard prompt")
+	check(Attachment.snippet("  first line\nsecond") == "first line", "snippet is the first line")
+	check(Attachment.snippet("x".repeat(80)).length() == 40 and Attachment.snippet("x".repeat(80)).ends_with("…"), "long snippets are cut")
 	check(Attachment.label("n.txt", "Summarise it.") == "File: n.txt · Summarise it.", "bubble label")
+
+
+func test_markup() -> void:
+	var code := "[bgcolor=#f1e6d0][code]%s[/code][/bgcolor]"
+	check(Markup.reply("Try ```python\nx = int(y)\n``` then.") == "Try " + code % "x = int(y)" + " then.", "fenced code, language dropped")
+	check(Markup.reply("Use `ls -la` here") == "Use " + code % "ls -la" + " here", "inline code")
+	check(Markup.reply("a **big** deal") == "a [b]big[/b] deal", "bold")
+	check(Markup.reply("x[0] and [b]") == "x[lb]0] and [lb]b]", "brackets can't inject BBCode")
+	check(Markup.reply("Streaming ```\nprint(1") == "Streaming " + code % "print(1", "an unclosed fence runs to the end")
+	check(Markup.reply("a lone ` tick") == "a lone ` tick", "a lone backtick stays")
+	check(Markup.reply("2 ** 3 is 8") == "2 ** 3 is 8", "lone stars stay")
 
 
 func test_conversation() -> void:

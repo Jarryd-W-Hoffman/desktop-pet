@@ -60,6 +60,9 @@ func _init() -> void:
 	_col.add_child(_scroll)
 	_log = RichTextLabel.new()
 	_log.bbcode_enabled = true
+	var mono := SystemFont.new()
+	mono.font_names = PackedStringArray(["DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono", "monospace"])
+	_log.add_theme_font_override("mono_font", mono)
 	_log.fit_content = true
 	_log.selection_enabled = true
 	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -98,6 +101,7 @@ func set_ui_scale(f: float) -> void:
 	_close.add_theme_font_size_override("font_size", int(18 * f))
 	for k: String in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size"]:
 		_log.add_theme_font_size_override(k, int(14 * f))
+	_log.add_theme_font_size_override("mono_font_size", int(13 * f))
 	_log.add_theme_constant_override("line_separation", int(3 * f))
 	_input.add_theme_font_size_override("font_size", int(14 * f))
 	for box: StyleBoxFlat in [_field, _focused]:
@@ -194,7 +198,7 @@ func is_empty() -> bool:
 
 func _commit_live() -> void:
 	if not _live.strip_edges().is_empty():
-		_transcript += _escape(_live.strip_edges()) + "\n\n"
+		_transcript += Markup.reply(_live.strip_edges()) + "\n\n"
 	_live = ""
 
 
@@ -209,7 +213,7 @@ func _on_submit(text: String) -> void:
 func _render() -> void:
 	var text := _transcript
 	if not _live.is_empty():
-		text += _escape(_live)
+		text += Markup.reply(_live)
 	elif _thinking:
 		text += "[color=#%s]%s[/color]" % [MUTED.to_html(false), ".".repeat(1 + int(_dots) % 3)]
 	text = text.strip_edges()

@@ -1,0 +1,6 @@
+Standup, Tuesday
+- Priya: finished the login page redesign, waiting on review from Sam.
+- Sam: still fixing the flaky payment test; thinks it's a timezone bug. Needs another day.
+- Lee: started the CSV export. Blocked on the new API key from ops.
+- Decision: release moves from Thursday to Monday so the payment fix can go in.
+- Action: Lee to chase ops for the API key today.
