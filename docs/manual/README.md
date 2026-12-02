@@ -8,15 +8,18 @@ Everything Desktop Pet does, one part at a time: what it's for, how it works, an
 
 | | Page | What's in it |
 | --- | --- | --- |
-| 🚀 | [Getting started](01-getting-started.md) | Installing Godot and Ollama, running Desktop Pet, the first minute, Wayland and high-resolution screens |
+| 🚀 | [Getting started](01-getting-started.md) | Installing a release or running from source, Ollama, the first minute, Wayland and high-resolution screens |
 | 🫧 | [Meet Mochi](02-meet-mochi.md) | Every mood and what brings it on, blinking, wandering, napping, eyes that follow you |
 | 🤲 | [Picking Mochi up](03-picking-mochi-up.md) | Clicking, pressing, dragging, dropping, falling and landing |
 | 🎨 | [How Mochi is drawn](04-how-mochi-is-drawn.md) | The outline, bumps, jelly shading, the face, and the two springs behind the squish and the drag |
-| 💬 | [Chatting](05-chatting.md) | The chat bubble, streaming answers, the pet's personality, models, history and errors |
-| ⚙️ | [Settings](06-settings.md) | The right-click menu, sizes, choosing a model, the settings file |
-| 🪟 | [The window](07-the-window.md) | A transparent, click-through window that walks along the screen; X11, Wayland and high-resolution screens |
-| 🧩 | [Making a pet](08-making-a-pet.md) | The `Pet` base class, writing a new pet step by step, and testing it |
-| 🛠️ | [Development](09-development.md) | Tests, debug flags, screenshots, and finding your way around the code |
+| 💬 | [Chatting](05-chatting.md) | The chat bubble, streaming answers, the system prompt, models, history and errors |
+| ⚙️ | [Settings](06-settings.md) | The right-click menu, colours (any colour), accessories, name, personality, sizes, start on login, the settings file |
+| 🪟 | [The window](07-the-window.md) | A transparent, click-through window that walks along the screen; several screens, other windows, X11, Wayland |
+| 🧩 | [Making a pet](08-making-a-pet.md) | The `Pet` base class, writing a new pet step by step, how Wisp builds on Mochi, and testing it |
+| 🛠️ | [Development](09-development.md) | Tests, debug flags, screenshots, packaging, CI and releases, and finding your way around the code |
+| 🤗 | [Playing with Mochi](10-playing.md) | Petting and tickling, jumping, chasing the pointer, day and night, sitting on windows, moving between screens |
+| 📎 | [Helping out](11-helping-out.md) | Dropping files, help with copied text, saved chats, reminders and timers |
+| 🎤 | [Voice](12-voice.md) | Setting up whisper.cpp and Piper, talking to Mochi, hearing it answer |
 
 ## Conventions
 

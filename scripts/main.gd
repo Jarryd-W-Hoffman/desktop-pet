@@ -226,13 +226,19 @@ func _ready() -> void:
 				var i := _submenu_index(str(_args.menu))
 				menu.set_focused_item(i)
 				var sub: PopupMenu = _submenus[str(_args.menu)]
-				var row := float(menu.size.y) / maxf(1.0, menu.item_count)
+				# Plain separators are about a quarter of an item's height; labelled ones a full row.
+				var units := func(upto: int) -> float:
+					var n := 0.0
+					for k in upto:
+						n += 0.25 if menu.is_item_separator(k) and menu.get_item_text(k).is_empty() else 1.0
+					return n
+				var row := float(menu.size.y) / maxf(1.0, units.call(menu.item_count))
 				sub.reset_size()
-				sub.position = menu.position + Vector2i(menu.size.x - 4, int(row * i))
+				sub.position = menu.position + Vector2i(menu.size.x - 4, int(row * units.call(i)))
 				if sub.position.x + sub.size.x > get_viewport_rect().size.x: # no room: open to the left
 					sub.position.x = menu.position.x - sub.size.x + 4
 				if sub.position.x < 0: # no room either side: just under its row
-					sub.position = menu.position + Vector2i(28, int(row * (i + 1)) + 6)
+					sub.position = menu.position + Vector2i(28, int(row * (units.call(i) + 1.0)) + 6)
 				sub.popup())
 	if _args.has("press"):
 		get_tree().create_timer(0.5).timeout.connect(func() -> void:
@@ -1260,6 +1266,8 @@ func _system_prompt() -> String:
 	if _args.has("hour"):
 		now.hour = int(_args.hour)
 	var prompt := Conversation.system_prompt(buddy.pet_name, buddy.description, Personality.line(_personality)) + "\n" + DayTime.describe(now)
+	if buddy.accessory != "":
+		prompt += "\n" + Conversation.wearing(buddy.accessory)
 	if _model_caps.has("tools"):
 		prompt += "\nYou can set, list and cancel reminders and timers with your tools. Use them when asked to remind or time something."
 	return prompt

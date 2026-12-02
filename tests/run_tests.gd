@@ -30,6 +30,7 @@ func _init() -> void:
 	test_screens()
 	test_xwin()
 	test_speech()
+	test_wearing()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -434,6 +435,12 @@ func test_xwin() -> void:
 	check(XWin.pick(wins, usable, "a") == 0, "the active window first")
 	check(XWin.pick(wins, usable, "me") == 1, "else the topmost that isn't us or a dock")
 	check(XWin.pick([wins[2], wins[3]], usable, "") == -1, "nothing to sit on")
+
+
+func test_wearing() -> void:
+	check(Conversation.wearing("Top hat") == "You're wearing a top hat.", "a top hat")
+	check(Conversation.wearing("Glasses") == "You're wearing glasses.", "glasses")
+	check(Conversation.wearing("Leaf").contains("sprout"), "the sprout grows, it isn't worn")
 
 
 func test_speech() -> void:

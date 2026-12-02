@@ -1,8 +1,8 @@
 # Making a pet
 
-Mochi is the first pet, not the only one planned. Every pet is a small script that extends [`Pet`](../../scripts/pet.gd), which already handles everything pets have in common. A new pet only has to say who it is, draw itself, and pose for each mood.
+There are two pets so far: Mochi the slime and Wisp the ghost. Every pet is a small script that extends [`Pet`](../../scripts/pet.gd), which already handles everything pets have in common. A new pet only has to say who it is, draw itself, and pose for each mood. Or, like Wisp, it can build on another pet's body and change just what's different.
 
-![The moods every pet must show: idle, walk, listen, think, talk, wave, happy, held, fall and sleep.](../images/moods.png)
+![Wisp the ghost: floating, happy with hearts, waving, thinking, asleep on the floor, and stretched while dragged.](../images/ghost.png)
 
 ## How it works
 
@@ -22,6 +22,9 @@ classDiagram
         +grab(at) / let_go() / drag_moved(d)
         +local_bounds() Rect2
         +click_rect() Rect2
+        +outline_points() PackedVector2Array
+        +colors() / accessories()
+        +bounce()
         #_pose(mood)
         #_head_pos() Vector2
         #_shadow_radius() float
@@ -30,15 +33,22 @@ classDiagram
     }
     class Slime {
         +pet_name: Mochi
-        +local_bounds()
-        +click_rect()
+        +palettes() Dictionary
+        #_describe(word) String
         #_pose(mood)
-        -_outline()
+        #_outline()
         -_xf(p) / _jelly(p)
-        -_draw_slime()
-        -_draw_face()
+        -_draw_slime() / _draw_face() / _draw_accessory()
+    }
+    class Ghost {
+        +pet_name: Wisp
+        +palettes(): 4 ghostly colours
+        #_describe(word)
+        #_pose(mood): float above the ground
+        #_outline(): dome + scalloped hem
     }
     Pet <|-- Slime
+    Slime <|-- Ghost
     Main --> Pet: buddy
 ```
 
@@ -54,7 +64,9 @@ classDiagram
 | **The shadow** | an ellipse of `_shadow_radius()`, hidden while held or falling |
 | **Three layers** | `_shadow`, `_body` (yours) and `_fx`, in that order |
 | **A clock** | `_t`, seconds since the pet was made |
-| **Colour and name** | `color` (checked against `colors()`, falls back to the first), `default_name`; Main adds them to the menu, saves them per kind of pet, and renames `pet_name` |
+| **Colour and name** | `color` (one of `colors()`, or any `#rrggbb`; anything else falls back to the first), `default_name`; Main adds them to the menu, saves them per kind of pet, and renames `pet_name` |
+| **Accessories** | `accessory` (one of `accessories()`, or none); Main adds the menu and saves it |
+| **A jump** | `bounce()` sets `_jump` (px above the ground, negative is up), which lands with a squish; add it to your pose's height |
 
 Main calls the public methods; your pet only reads the results.
 
@@ -70,7 +82,9 @@ Main calls the public methods; your pet only reads the results.
 | `_shadow_radius()` | `float` | the shadow's size (optional) |
 | `_rescale()` | | react to `pet_scale` changing (optional) |
 | `colors()` | `PackedStringArray` | the colours it comes in, by name; the first is the default. Return none for a pet with one look |
-| `_apply_color()` | | called when `color` changes: set your palette, and the `description` if it mentions the colour |
+| `_apply_color()` | | called when `color` changes: set your palette, and the `description` if it mentions the colour. For a custom `#rrggbb`, [`Palette.from_color()`](../../scripts/core/palette.gd) works out the shades |
+| `accessories()` | `PackedStringArray` | things it can wear, by name; draw the one in `accessory` (optional) |
+| `outline_points()` | `PackedVector2Array` | every point of its drawn edge (and accessory) in local space, so the tests can check them against `local_bounds()` |
 
 The pet's origin, (0, 0), is the **ground point under its feet**. Up is negative y.
 
@@ -128,7 +142,7 @@ The pet's origin, (0, 0), is the **ground point under its feet**. Up is negative
    }
    ```
 
-   With more than one entry, the right-click menu gets a **Pet** section.
+   With more than one entry, the right-click menu gets a **Pet ▸** submenu.
 
 3. Import the new class once, so Godot knows its `class_name`:
 
@@ -145,6 +159,29 @@ The pet's origin, (0, 0), is the **ground point under its feet**. Up is negative
 
 5. Run the tests (below), then take its pictures with `tools/screenshots.py`.
 
+## Building on another pet: Wisp
+
+A ghost has the same face, moods, squish and drag as Mochi; only its shape, colours and floating are different. So [`ghost.gd`](../../scripts/ghost.gd) extends `Slime` and overrides five things:
+
+| Override | Wisp |
+| --- | --- |
+| `palettes()` | Moonlight, Lavender, Seafoam and Pumpkin, a little see-through (alpha 0.93) |
+| `_describe(word)` | *"a small, friendly, lavender ghost who floats a little above the ground…"* |
+| `_outline()` | the same 96 points in the same order (right, bottom, left, top), but a dome over flared sides and a hem of four scallops that ripple |
+| `_pose(m)` | `super(m)`, then lift it 24 px with a gentle bob (by subtracting from `_hop`); settle to the floor to sleep; no lift while held or falling |
+| `local_bounds()` · `click_rect()` | higher and a little wider, for the float and the flared hem |
+
+Everything that goes through `_xf()` (the face, accessories, the drag) follows automatically, because floating is just a bigger `_hop`.
+
+```text
+the hem, right to left:
+  x     = from +flared width to −flared width
+  y     = −9 + 9 × |sin(along × π × 4)| × (0.75 + 0.25 × sin(time × 3.2 − along × 7))
+          scallops hanging between fixed points   × a ripple running along the hem
+```
+
+![Wisp in Moonlight, Lavender with a bow, Seafoam with glasses and Pumpkin with a top hat.](../images/ghost-colours.png)
+
 ## Rules of thumb
 
 These come from what worked with Mochi, and what didn't:
@@ -158,11 +195,12 @@ These come from what worked with Mochi, and what didn't:
 
 ## Tests
 
-[`tests/run_tests.gd`](../../tests/run_tests.gd) goes through **every entry in `PETS`**:
+[`tests/run_tests.gd`](../../tests/run_tests.gd) goes through **every entry in `PETS`**, using `outline_points()` to check where it's drawn:
 
 ```text
 for each pet:
-  it builds, and super() ran (its layers exist), and it has a name and description
+  it builds, super() ran (its layers exist), it has a name and description,
+  and outline_points() isn't empty
   for each size (Small, Medium, Large), facing (right, left), mood:
     run 12 frames; every outline point stays inside local_bounds()
   drag it at full stretch in 8 directions: still inside
@@ -170,11 +208,12 @@ for each pet:
   click_rect() is inside local_bounds()
   a full squish in Idle, Held and Happy: inside, goes flat (> 0.9),
     springs up tall (< −0.3), and settles back to 0
+  a double-click jump: rises over 40 px, lands, stays inside
+  every colour: its own palette, shaded light to deep, described differently
+  every accessory, in every mood, at two sizes: inside
 ```
 
 If a pet breaks a rule, the test names the pet, mood and size.
-
-The **in-bounds** checks need the pet's points, and for now they're written for Mochi (`if pet is Slime`, using its `_outline()` and `_xf()`). The other checks run for every pet as is. When you add a pet, add the same branch for it, or better, give `Pet` an `outline_points()` method that returns the drawn outline in local space, and have the test use that for every pet.
 
 ## Tips
 

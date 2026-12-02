@@ -80,16 +80,19 @@ When nothing else is going on, Mochi wanders along the bottom of your screen:
 
 ```text
 every random(6, 16) s while idle:
-  60%:  pick a spot up to 500 px left or right (staying on screen)
-        hop there at 70 px/s, facing the way it's going
-  40%:  turn around
+  on a window:  30% walk off one end and drop down, else a spot along the top edge
+  on the floor: 25% look for a window to sit on (if Sit on windows is ticked)
+                20% head to the screen next door (if there's one on that side)
+                60% of what's left: pick a spot up to 500 px left or right
+                                    and hop there at 70 px/s
+                otherwise: turn around
 ```
 
-It doesn't wander while the chat is open, while it's asleep, or while you're holding it.
+It doesn't wander while the chat is open, while it's asleep, or while you're holding it. Sitting on windows, chasing the pointer and moving between screens are in [Playing with Mochi](10-playing.md).
 
 ## Napping
 
-After **two minutes** with no clicks, drags or chat, Mochi melts into a puddle and sleeps.
+After **two minutes** with no clicks, drags or chat, Mochi melts into a puddle and sleeps. In the evening it's 80 seconds, and late at night just 40 (see [Day and night](10-playing.md#day-and-night)). Petting it keeps it awake.
 
 1. **Click** it to wake it up. It waves and says *"Oh! Hi there."*, but it doesn't open the chat; click again for that.
 2. Opening the menu or dragging it also wakes it.
@@ -114,4 +117,4 @@ sleep:  three z's rise from beside the head on a loop, growing and fading
 
 ## See also
 
-- [Picking Mochi up](03-picking-mochi-up.md) · [How Mochi is drawn](04-how-mochi-is-drawn.md) · [Chatting](05-chatting.md)
+- [Playing with Mochi](10-playing.md) · [Picking Mochi up](03-picking-mochi-up.md) · [How Mochi is drawn](04-how-mochi-is-drawn.md) · [Chatting](05-chatting.md)

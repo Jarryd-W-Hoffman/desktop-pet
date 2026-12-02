@@ -78,3 +78,12 @@ static func parse_host(url: String) -> Array:
 	if host == "0.0.0.0" or host.is_empty():
 		host = "127.0.0.1"
 	return [host, port, tls]
+
+
+## The line telling the model what the pet has on: "You're wearing a top hat."
+static func wearing(accessory: String) -> String:
+	var thing := accessory.to_lower()
+	if thing == "leaf":
+		return "A little leaf sprout grows from the top of your head."
+	var plural := thing.ends_with("s") # glasses
+	return "You're wearing %s%s." % ["" if plural else ("an " if thing[0] in "aeiou" else "a "), thing]

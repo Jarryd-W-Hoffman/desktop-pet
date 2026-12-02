@@ -34,7 +34,9 @@ sequenceDiagram
 2. Type and press <kbd>Enter</kbd>. Your message shows in italics.
 3. Mochi **thinks** (looks up, small "o" mouth) until the first word arrives, then **talks** while the answer fills in.
 4. When the answer's finished, Mochi does a happy hop with hearts.
-5. **Click** Mochi again, press <kbd>Esc</kbd>, or click the **×** to close the bubble. The chat is kept until you clear it or quit.
+5. **Click** Mochi again, press <kbd>Esc</kbd>, or click the **×** to close the bubble. The chat is kept, even when you quit: see [saved chats](11-helping-out.md#saved-chats).
+
+Rather talk? Press the **🎤** beside the text box ([Voice](12-voice.md)). Code in answers is shown as code, in a monospace font on a tinted background.
 
 While an answer is coming, new messages are ignored until it's finished.
 
@@ -42,20 +44,24 @@ If you close the bubble before the answer's done, it keeps arriving. When it fin
 
 ## Who Mochi thinks it is
 
-Every request starts with a **system prompt** built from the pet's own name and description, followed by rules that every pet shares:
+Every request starts with a **system prompt** built from the pet's own name and description, its [personality](06-settings.md#personality), rules that every pet shares, and a few facts about right now:
 
 ```text
 You are Mochi, a small, squishy, mint-green jelly slime with a little drip on top.
 You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.
-You're cheerful and a bit bouncy, but you keep your help clear and useful.
+Your personality: cheerful and bouncy. Sound upbeat and encouraging in every reply, with the odd
+exclamation mark (like "Ooh, good one!"). Whatever your mood, keep your help clear and useful.
 You live on the bottom edge of the user's screen, in a desktop app called Desktop Pet.
 If asked who or what you are, answer in character: your name and the creature you are.
 You are also a friendly, practical personal assistant. Your replies appear in a small speech bubble,
 so keep them short: usually one to three sentences, plain text, no markdown headings or tables.
 If the user needs something longer (code, a list of steps), give it, but stay compact.
+It's Wednesday 2 December 2026, 2:46 pm (afternoon).
+You're wearing a top hat.                                          ← if it is
+You can set, list and cancel reminders and timers with your tools. ← if the model can call tools
 ```
 
-So when you ask *"What are you?"*, qwen2.5:3b answers something like *"I am Mochi, a cheerful mint-green jelly slime…"*. When there are more pets, each one gets its own first three lines.
+So when you ask *"What are you?"*, qwen2.5:3b answers something like *"I am Mochi, a cheerful mint-green jelly slime…"*. Wisp gets its own first two lines (*"a small, friendly, moonlight-white ghost who floats a little above the ground…"*), and the colour word follows whatever colour you pick.
 
 ## What's sent
 
@@ -70,12 +76,15 @@ So when you ask *"What are you?"*, qwen2.5:3b answers something like *"I am Moch
   ],
   "stream": true,
   "think": false,
-  "keep_alive": "10m"
+  "keep_alive": "10m",
+  "tools": [{"type": "function", "function": {"name": "set_reminder", …}}, …]
 }
 ```
 
 - `think: false` stops thinking models (like qwen3) streaming a long hidden monologue before they answer.
 - `keep_alive: "10m"` keeps the model loaded for 10 minutes, so the next answer starts quickly.
+- `tools` is only there for models that can call tools; see [Reminders and timers](11-helping-out.md#reminders-and-timers).
+- Messages can carry a file's text or a picture: see [Dropping files](11-helping-out.md#dropping-files).
 
 ### History
 
@@ -139,10 +148,10 @@ Errors appear in the bubble, and the message that failed is taken out of the his
 
 ## Tips
 
-- **Clear the chat** from the right-click menu to start fresh; it also stops an answer that's still coming.
+- **Start fresh** with Right-click ▸ **New chat** (the old one goes into **Recent chats**), or **Forget this chat** to delete it; both stop an answer that's still coming.
 - **Smaller models answer faster.** 1–4 B models are usually best for quick questions in a bubble.
 - **Code and steps** still come through; the bubble grows up to a maximum height (which scales with the text size), then scrolls.
 
 ## See also
 
-- [Settings](06-settings.md) · [Getting started](01-getting-started.md) · [Making a pet](08-making-a-pet.md)
+- [Helping out](11-helping-out.md) · [Voice](12-voice.md) · [Settings](06-settings.md) · [Making a pet](08-making-a-pet.md)
