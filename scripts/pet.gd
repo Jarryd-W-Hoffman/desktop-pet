@@ -13,6 +13,14 @@ const INK := Color("2e1727")
 ## description tells the model what it is ("You are <name>, <description>").
 var pet_name := "Pet"
 var description := "a small creature."
+## The name it has until the user renames it.
+var default_name := "Pet"
+## One of colors(). Setting it recolours the pet; an unknown name picks the default.
+var color := "":
+	set(v):
+		var names := colors()
+		color = v if names.has(v) else (names[0] if not names.is_empty() else "")
+		_apply_color()
 var mood := Mood.IDLE
 var facing := 1.0 ## 1 = right, -1 = left
 ## Where the mouse is, in this node's local space. The eyes follow it.
@@ -163,6 +171,16 @@ func _update_lag(delta: float) -> void:
 	if not _held and _lag.length() < 0.05 and _lag_v.length() < 0.5:
 		_lag = Vector2.ZERO
 		_lag_v = Vector2.ZERO
+
+
+## The colours this pet comes in, by name. The first is its default.
+func colors() -> PackedStringArray:
+	return PackedStringArray()
+
+
+## Called when `color` changes: update the palette (and the description, if it mentions it).
+func _apply_color() -> void:
+	pass
 
 
 ## Called when pet_scale changes.

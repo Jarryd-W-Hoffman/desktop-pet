@@ -163,6 +163,17 @@ def menu() -> None:
     save(on_desktop(img.crop(union_box([img]))), "menu")
 
 
+def colours() -> None:
+    names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
+    frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
+    save(strip(frames, names), "colours")
+
+
+def rename() -> None:
+    img = shot("--mood=idle", "--color=strawberry", "--rename", wait=1.4)
+    save(on_desktop(img.crop(union_box([img]))), "rename")
+
+
 def wireframe() -> None:
     frames = [shot("--mood=idle", "--wireframe", "--pet-size=2", wait=1.0),
               shot("--mood=idle", "--wireframe", "--pet-size=2", "--squish", wait=0.62),
@@ -177,7 +188,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:

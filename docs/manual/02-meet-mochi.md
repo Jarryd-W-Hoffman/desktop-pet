@@ -1,6 +1,6 @@
 # Meet Mochi
 
-Mochi is a mint-green jelly slime with a little drip on top. It always shows a **mood**, and the mood changes with what's happening: whether you're chatting, holding it, ignoring it, or it's just finished answering you.
+Mochi is a jelly slime with a little drip on top: mint-green unless you [pick another colour or a new name](06-settings.md#colour-and-name). It always shows a **mood**, and the mood changes with what's happening: whether you're chatting, holding it, ignoring it, or it's just finished answering you.
 
 ![Mochi's ten moods: idle, walk, listen, think, talk, wave, happy, held, fall and sleep.](../images/moods.png)
 

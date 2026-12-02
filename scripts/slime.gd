@@ -10,14 +10,24 @@ const W := 64.0 ## half width at rest
 const H := 90.0 ## height at rest
 const N := 96 ## outline points
 const FACE_X := 10.0 ## the face sits a little toward the way it's facing
-const LIGHT := Color("e4fdec")
-const BASE := Color("8be3b0")
-const DEEP := Color("38a987")
 const SHINE := Color(1, 1, 1, 0.92)
-const BLUSH := Color(1.0, 0.42, 0.6, 0.62)
+## The colours Mochi comes in: the light spot, the body, the deep edge, the blush, and
+## how the colour is described to the model. The first is the default.
+const PALETTES := {
+	"Mint": {"light": Color("e4fdec"), "base": Color("8be3b0"), "deep": Color("38a987"), "blush": Color(1.0, 0.42, 0.6, 0.62), "word": "mint-green"},
+	"Strawberry": {"light": Color("ffe9ef"), "base": Color("ffa3bb"), "deep": Color("dc5c82"), "blush": Color(0.9, 0.2, 0.42, 0.55), "word": "strawberry-pink"},
+	"Blueberry": {"light": Color("e6f1ff"), "base": Color("94bdf6"), "deep": Color("4d79cc"), "blush": Color(1.0, 0.45, 0.62, 0.6), "word": "blueberry-blue"},
+	"Lemon": {"light": Color("fffce6"), "base": Color("fbe27e"), "deep": Color("d9a62b"), "blush": Color(1.0, 0.45, 0.45, 0.55), "word": "lemon-yellow"},
+	"Peach": {"light": Color("fff1e4"), "base": Color("ffc093"), "deep": Color("e07c3e"), "blush": Color(1.0, 0.38, 0.45, 0.55), "word": "peachy-orange"},
+	"Grape": {"light": Color("f3e9ff"), "base": Color("c3a0f2"), "deep": Color("7c55c6"), "blush": Color(1.0, 0.45, 0.68, 0.6), "word": "grape-purple"},
+}
 const MOUTH := Color("6b2240")
 const TONGUE := Color("f27a90")
 
+var _light: Color
+var _base: Color
+var _deep: Color
+var _blush: Color
 var _sx := 1.0
 var _sy := 1.0
 var _lean := 0.0 ## shear: positive tips the top forward
@@ -34,11 +44,26 @@ var _streaks := 0.0 ## speed lines while falling, 0..1
 
 func _init() -> void:
 	super()
-	pet_name = "Mochi"
-	description = """a small, squishy, mint-green jelly slime with a little drip on top.
-You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.
-You're cheerful and a bit bouncy, but you keep your help clear and useful."""
+	default_name = "Mochi"
+	pet_name = default_name
+	color = "Mint" # sets the palette and the description
 	_body.draw.connect(_draw_slime)
+
+
+func colors() -> PackedStringArray:
+	return PackedStringArray(PALETTES.keys())
+
+
+func _apply_color() -> void:
+	var p: Dictionary = PALETTES[color]
+	_light = p.light
+	_base = p.base
+	_deep = p.deep
+	_blush = p.blush
+	description = """a small, squishy, %s jelly slime with a little drip on top.
+You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.
+You're cheerful and a bit bouncy, but you keep your help clear and useful.""" % p.word
+	_body.queue_redraw()
 
 
 func local_bounds() -> Rect2:
@@ -246,10 +271,10 @@ func _draw_slime() -> void:
 	# Built as explicit triangles: a drag can bend a slice into a shape Godot's polygon
 	# triangulation rejects, which would leave holes (and log errors).
 	var verts := PackedVector2Array([_xf(lc)]) # 0: centre, 1..N: mid ring, N+1..2N: edge
-	var cols := PackedColorArray([LIGHT])
+	var cols := PackedColorArray([_light])
 	for i in N:
 		verts.append(_xf(lc.lerp(rest[i], 0.55)))
-		cols.append(BASE)
+		cols.append(_base)
 	for i in N:
 		verts.append(pts[i])
 		cols.append(_edge(rest[i]))
@@ -313,7 +338,7 @@ func _fill(points: PackedVector2Array, color: Color) -> void:
 
 
 func _edge(p: Vector2) -> Color:
-	return BASE.lerp(DEEP, clampf((p.y + H * 0.5) / (H * 0.5), 0.0, 1.0) * 0.85)
+	return _base.lerp(_deep, clampf((p.y + H * 0.5) / (H * 0.5), 0.0, 1.0) * 0.85)
 
 
 func _draw_face() -> void:
@@ -321,7 +346,7 @@ func _draw_face() -> void:
 	var ey := -H * 0.43
 	for side in [-1.0, 1.0]:
 		var e := Vector2(FACE_X + side * 19.0, ey)
-		_fill(_ellipse(e + Vector2(side * 10.5, 13.0), 8.0, 4.5, 0.0), BLUSH)
+		_fill(_ellipse(e + Vector2(side * 10.5, 13.0), 8.0, 4.5, 0.0), _blush)
 		match _eyes:
 			"open":
 				var at := e + _look * 2.6

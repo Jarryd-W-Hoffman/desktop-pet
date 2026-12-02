@@ -7,6 +7,7 @@ extends Node2D
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
 ##   --menu (open the right-click menu)  --press[=s] (press and hold it)
+##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
 const SETTINGS_PATH := "user://settings.cfg"
@@ -22,6 +23,8 @@ const MENU_QUIT := 1001
 const MENU_PET := 2000 ## + size index
 const MENU_TEXT := 2100 ## + size index
 const MENU_KIND := 2200 ## + index into PETS
+const MENU_COLOR := 2300 ## + index into buddy.colors()
+const MENU_RENAME := 1002
 ## Menu name -> pet script. The first is the default.
 ## Add a pet: subclass Pet (see scripts/pet.gd) and list it here.
 const PETS := {"Slime": "res://scripts/slime.gd"}
@@ -36,6 +39,11 @@ var note: PanelContainer
 var note_label: Label
 var _note_box := StyleBoxFlat.new()
 var menu: PopupMenu
+## The "what should I be called?" box that Rename opens above the pet.
+var rename_box: PanelContainer
+var _rename_title: Label
+var _rename_input: LineEdit
+var _rename_field := StyleBoxFlat.new()
 var ollama: Ollama
 
 var model := ""
@@ -92,6 +100,7 @@ func _ready() -> void:
 	panel.resized.connect(_layout)
 
 	_build_note()
+	_build_rename()
 	_build_menu()
 
 	_pet_size = int(_args.get("pet-size", _load_setting("pet_size", 1)))
@@ -132,6 +141,8 @@ func _ready() -> void:
 			buddy.press(true)
 			await get_tree().create_timer(float(_args.press) if str(_args.press).is_valid_float() else 0.6).timeout
 			buddy.press(false))
+	if _args.has("rename"):
+		get_tree().create_timer(0.6).timeout.connect(open_rename)
 	if _args.has("wireframe"):
 		buddy.set("wireframe", true)
 	if _args.has("show-hitbox"):
@@ -150,6 +161,7 @@ func _make_pet() -> void:
 	buddy = (load(PETS[_pet_kind]) as GDScript).new()
 	add_child(buddy)
 	move_child(buddy, 0) # behind the bubble and notes
+	_apply_customisation()
 	if old != null:
 		buddy.facing = old.facing
 		buddy.mood = old.mood
@@ -158,6 +170,14 @@ func _make_pet() -> void:
 		old.queue_free()
 	if panel != null:
 		panel.set_pet_name(buddy.pet_name)
+
+
+## The saved colour and name for this kind of pet (or --color / --name for this run).
+func _apply_customisation() -> void:
+	var kind := _pet_kind.to_lower()
+	buddy.color = str(_args.get("color", _load_setting(kind + "_color", ""))).capitalize()
+	var name := PetName.clean(str(_args.get("name", _load_setting(kind + "_name", ""))))
+	buddy.pet_name = name if not name.is_empty() else buddy.default_name
 
 
 # --- layout & window -------------------------------------------------------
@@ -172,6 +192,11 @@ func _apply_sizes(first: bool = false) -> void:
 	_note_box.set_corner_radius_all(int(14 * ui))
 	_note_box.set_content_margin_all(10 * ui)
 	_note_box.shadow_size = int(6 * ui)
+	_rename_title.add_theme_font_size_override("font_size", int(13 * ui))
+	_rename_input.add_theme_font_size_override("font_size", int(14 * ui))
+	_rename_input.custom_minimum_size = Vector2(220 * ui, 0)
+	_rename_field.set_corner_radius_all(int(8 * ui))
+	_rename_field.set_content_margin_all(7 * ui)
 	menu.add_theme_font_size_override("font_size", int(13 * ui))
 	menu.add_theme_constant_override("v_separation", int(6 * ui))
 
@@ -201,6 +226,9 @@ func _layout() -> void:
 	if note.visible:
 		note.size = note.get_combined_minimum_size()
 		note.position = Vector2((size.x - note.size.x) * 0.5, body.position.y - note.size.y - 2)
+	if rename_box.visible:
+		rename_box.size = rename_box.get_combined_minimum_size()
+		rename_box.position = Vector2((size.x - rename_box.size.x) * 0.5, body.position.y - rename_box.size.y - 8)
 	_update_passthrough()
 
 
@@ -248,6 +276,8 @@ func _update_passthrough() -> void:
 	var poly: PackedVector2Array
 	if menu != null and menu.visible:
 		poly = PackedVector2Array() # whole window catches the mouse while the menu is open
+	elif rename_box.visible:
+		poly = Passthrough.panel_and_body(Rect2(rename_box.position, rename_box.size), _body_rect())
 	elif panel.visible:
 		poly = Passthrough.panel_and_body(Rect2(panel.position, panel.size + Vector2(0, 16)), _body_rect())
 	else:
@@ -386,12 +416,19 @@ func _input(event: InputEvent) -> void:
 			_wake()
 			buddy.mood = Pet.Mood.HELD
 			_target_x = -1.0
-	elif event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE and panel.visible:
-		close_chat()
-		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+		if rename_box.visible:
+			close_rename()
+			get_viewport().set_input_as_handled()
+		elif panel.visible:
+			close_chat()
+			get_viewport().set_input_as_handled()
 
 
 func _on_click() -> void:
+	if rename_box.visible:
+		close_rename()
+		return
 	var was_asleep := buddy.mood == Pet.Mood.SLEEP
 	_wake()
 	if was_asleep:
@@ -521,6 +558,71 @@ func _build_note() -> void:
 	add_child(note)
 
 
+func _build_rename() -> void:
+	rename_box = PanelContainer.new()
+	rename_box.add_theme_stylebox_override("panel", _note_box)
+	var col := VBoxContainer.new()
+	rename_box.add_child(col)
+	_rename_title = Label.new()
+	_rename_title.add_theme_color_override("font_color", ChatPanel.MUTED)
+	_rename_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_rename_title)
+	_rename_input = LineEdit.new()
+	_rename_input.max_length = PetName.MAX_LENGTH
+	_rename_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rename_input.select_all_on_focus = true
+	_rename_field.bg_color = ChatPanel.FIELD
+	for style in ["normal", "focus"]:
+		_rename_input.add_theme_stylebox_override(style, _rename_field)
+	_rename_input.add_theme_color_override("font_color", ChatPanel.INK)
+	_rename_input.add_theme_color_override("font_placeholder_color", ChatPanel.MUTED)
+	_rename_input.add_theme_color_override("caret_color", ChatPanel.ACCENT)
+	_rename_input.add_theme_color_override("selection_color", Color(ChatPanel.ACCENT, 0.3))
+	_rename_input.text_submitted.connect(_finish_rename)
+	col.add_child(_rename_input)
+	rename_box.visible = false
+	add_child(rename_box)
+
+
+## Opens the rename box above the pet, with its current name ready to type over.
+func open_rename() -> void:
+	panel.visible = false
+	note.visible = false
+	_rename_title.text = "What should I be called?"
+	_rename_input.text = buddy.pet_name
+	_rename_input.placeholder_text = buddy.default_name
+	rename_box.visible = true
+	buddy.facing = 1.0
+	buddy.mood = Pet.Mood.LISTEN
+	_layout()
+	if not _args.has("shot"):
+		get_window().grab_focus()
+		_rename_input.grab_focus()
+		_rename_input.select_all()
+
+
+func close_rename() -> void:
+	rename_box.visible = false
+	buddy.mood = Pet.Mood.IDLE
+	_idle_time = 0.0
+	_layout()
+
+
+## Saves the new name (an empty one goes back to the pet's own name).
+func _finish_rename(text: String) -> void:
+	var name := PetName.clean(text)
+	if name.is_empty():
+		name = buddy.default_name
+	close_rename()
+	var changed := name != buddy.pet_name
+	buddy.pet_name = name
+	panel.set_pet_name(name)
+	_save_setting(_pet_kind.to_lower() + "_name", "" if name == buddy.default_name else name)
+	if changed:
+		buddy.flash(Pet.Mood.HAPPY, 1.6)
+		say("I'm %s now!" % name, 2.5)
+
+
 func _build_menu() -> void:
 	menu = PopupMenu.new()
 	add_child(menu)
@@ -543,6 +645,13 @@ func _rebuild_menu() -> void:
 		for i in kinds.size():
 			menu.add_radio_check_item(kinds[i], MENU_KIND + i)
 			menu.set_item_checked(menu.get_item_index(MENU_KIND + i), kinds[i] == _pet_kind)
+	var colors := buddy.colors()
+	if not colors.is_empty():
+		menu.add_separator("Colour")
+		for i in colors.size():
+			menu.add_radio_check_item(colors[i], MENU_COLOR + i)
+			menu.set_item_checked(menu.get_item_index(MENU_COLOR + i), colors[i] == buddy.color)
+	menu.add_item("Rename %s…" % buddy.pet_name, MENU_RENAME)
 	menu.add_separator("Pet size")
 	for i in SIZE_NAMES.size():
 		menu.add_radio_check_item(SIZE_NAMES[i], MENU_PET + i)
@@ -574,6 +683,8 @@ func _on_menu(id: int) -> void:
 	match id:
 		MENU_QUIT:
 			get_tree().quit()
+		MENU_RENAME:
+			open_rename()
 		MENU_CLEAR:
 			ollama.cancel()
 			_reply_open = false
@@ -597,6 +708,10 @@ func _on_menu(id: int) -> void:
 			history.clear()
 			panel.clear()
 			say("Hi, I'm %s!" % buddy.pet_name, 2.5)
+		_ when id >= MENU_COLOR and id < MENU_COLOR + buddy.colors().size():
+			buddy.color = buddy.colors()[id - MENU_COLOR]
+			_save_setting(_pet_kind.to_lower() + "_color", buddy.color)
+			buddy.flash(Pet.Mood.HAPPY, 1.2)
 		_ when id >= MENU_PET and id < MENU_PET + SIZE_NAMES.size():
 			_pet_size = id - MENU_PET
 			_save_setting("pet_size", _pet_size)

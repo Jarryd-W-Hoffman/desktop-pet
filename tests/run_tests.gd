@@ -15,6 +15,8 @@ func check(cond: bool, what: String) -> void:
 func _init() -> void:
 	test_scripts_compile()
 	test_pets()
+	test_customise()
+	test_pet_name()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -136,6 +138,46 @@ func test_models() -> void:
 	check(Models.pick(tags, "gone:7b") == "qwen2.5:1.5b", "missing saved model falls back")
 	check(Models.pick([tags[1]], "") == "kimi-k2.7-code:cloud", "cloud only as last resort")
 	check(Models.pick([], "x") == "", "nothing installed")
+
+
+## Every pet's colours and name: each colour recolours it and tells the model, and a
+## renamed pet introduces itself by its new name.
+func test_customise() -> void:
+	var main: GDScript = load("res://scripts/main.gd")
+	var pets: Dictionary = main.get_script_constant_map().PETS
+	for kind: String in pets:
+		var pet: Pet = (load(pets[kind]) as GDScript).new()
+		check(pet.pet_name == pet.default_name and pet.default_name != "Pet", kind + " starts with its own name")
+		var names := pet.colors()
+		check(not names.is_empty() and pet.color == names[0], kind + " starts in its default colour")
+		var seen := {}
+		var descriptions := {}
+		for c in names:
+			pet.color = c
+			check(pet.color == c, "%s can be %s" % [kind, c])
+			descriptions[pet.description] = true
+			if pet is Slime:
+				var s := pet as Slime
+				var look := [s._light, s._base, s._deep]
+				check(not seen.has(look), "%s %s has its own palette" % [kind, c])
+				seen[look] = true
+				var word: String = Slime.PALETTES[c].word
+				check(pet.description.contains(word), "%s %s is described as %s" % [kind, c, word])
+				check(s._light.get_luminance() > s._base.get_luminance() and s._base.get_luminance() > s._deep.get_luminance(), "%s %s shades from light to deep" % [kind, c])
+		check(descriptions.size() == names.size(), kind + " describes each colour differently")
+		pet.color = "Tartan"
+		check(pet.color == names[0], kind + " falls back to its default colour for an unknown one")
+		pet.pet_name = "Bubbles"
+		check(Conversation.system_prompt(pet.pet_name, pet.description).begins_with("You are Bubbles, a "), kind + " introduces itself by its new name")
+		pet.free()
+
+
+func test_pet_name() -> void:
+	check(PetName.clean("  Bubbles ") == "Bubbles", "name trimmed")
+	check(PetName.clean("Sir\n  Wobbles\tIII") == "Sir Wobbles III", "line breaks and runs of spaces squashed")
+	check(PetName.clean("   ") == "", "blank name means the default")
+	check(PetName.clean("x".repeat(40)).length() == PetName.MAX_LENGTH, "long names cut short")
+	check(PetName.clean("Mochi Mochi Mochi Mochi Mochi") == "Mochi Mochi Mochi Mochi", "no trailing space after cutting")
 
 
 func test_conversation() -> void:

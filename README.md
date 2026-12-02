@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/GDScript-typed-478cbf" alt="Typed GDScript">
     <img src="https://img.shields.io/badge/platform-Linux%20(X11%20·%20Wayland)-6366f1" alt="Linux, X11 and Wayland">
     <img src="https://img.shields.io/badge/AI-Ollama%2C%20local-22c55e" alt="Local AI through Ollama">
-    <img src="https://img.shields.io/badge/tests-221%20checks-22c55e" alt="221 test checks">
+    <img src="https://img.shields.io/badge/tests-255%20checks-22c55e" alt="255 test checks">
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@
 
 ### 🫧 Meet Mochi
 
-Mochi is a mint-green jelly slime with a little drip on top. It has a mood for everything it does, and its eyes follow your pointer around the screen.
+Mochi is a jelly slime with a little drip on top: mint-green, unless you [choose another colour](docs/manual/06-settings.md#colour-and-name). It has a mood for everything it does, and its eyes follow your pointer around the screen.
 
 <p align="center">
     <img src="docs/images/moods.png" alt="Ten moods of Mochi: idle, walk, listen, think, talk, wave, happy (with floating hearts), held, fall (wide eyes, a gasp and speed lines) and sleep (melted into a puddle, with z's)." width="900">
@@ -85,12 +85,22 @@ Mochi is made of jelly, and it acts like it.
 
 ### ⚙️ Make it yours
 
-- **Right-click** Mochi for the menu: choose the AI model, the pet size and the text size, clear the chat, or quit.
+- **Pick a colour:** mint, strawberry, blueberry, lemon, peach or grape. Mochi knows what colour it is, so ask and it'll tell you.
+- **Give it a name:** choose **Rename Mochi…** and type a new one. It introduces itself by that name from then on. Clear the box to go back to Mochi.
+- **Right-click** for the rest: the AI model, the pet size and the text size, clearing the chat, or quitting.
 - **Sizes** for high-resolution screens: small, medium and large, for both the pet and the chat text.
 - **Remembers** your choices in `user://settings.cfg`.
 
 <p align="center">
-    <img src="docs/images/menu.png" alt="The right-click menu: the installed model qwen2.5:3b, Pet size (Small, Medium, Large), Text size (Small, Medium, Large), Clear chat and Quit Desktop Pet." width="30%">
+    <img src="docs/images/colours.png" alt="Mochi in six colours: mint, strawberry, blueberry, lemon, peach and grape." width="900">
+</p>
+
+<p align="center">
+    <img src="docs/images/menu.png" alt="The right-click menu: the installed model qwen2.5:3b; Colour (Mint, Strawberry, Blueberry, Lemon, Peach, Grape) and Rename Mochi…; Pet size; Text size; Clear chat and Quit Desktop Pet." width="28%">
+    <img src="docs/images/rename.png" alt="A strawberry-pink Mochi with a box above it asking: What should I be called? The box holds the name Mochi, ready to type over." width="40%">
+</p>
+
+<p align="center">
     <img src="docs/images/sizes.png" alt="Mochi at the three pet sizes: small, medium and large." width="62%">
 </p>
 
@@ -116,7 +126,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | **Press and hold** | squishes down, then springs back up when you let go |
 | **Drag** | stretches and wobbles behind your pointer |
 | **Let go in mid-air** | falls, splats and springs back up |
-| **Right-click** | opens the menu: model, pet size, text size, clear chat, quit |
+| **Right-click** | opens the menu: model, colour, rename, pet size, text size, clear chat, quit |
 | <kbd>Enter</kbd> in the bubble | sends your message |
 | <kbd>Esc</kbd> | closes the chat bubble |
 
@@ -205,6 +215,8 @@ model="qwen2.5:3b"   ; the model you chose (if it's gone, the smallest one is us
 pet_size=1           ; 0 small · 1 medium · 2 large
 text_size=1
 pet="Slime"          ; which pet, once there's a choice
+slime_color="Strawberry"   ; each kind of pet keeps its own colour…
+slime_name="Bubbles"       ; …and name (empty = its own name, Mochi)
 ```
 
 Chats aren't saved: closing Desktop Pet forgets the conversation.
@@ -235,7 +247,7 @@ desktop-pet/
 │   ├── ollama.gd          ← streaming client
 │   └── core/              ← pure helpers: ndjson, models, passthrough, conversation
 ├── tests/
-│   ├── run_tests.gd       ← headless tests (221 checks)
+│   ├── run_tests.gd       ← headless tests (255 checks)
 │   └── live_chat.gd       ← smoke test against a real Ollama
 ├── tools/screenshots.py   ← regenerates every image in docs/
 └── docs/
@@ -265,7 +277,7 @@ Honestly, a game engine isn't the obvious choice for a desktop assistant. Deskto
 ## Development
 
 ```bash
-godot --headless --path . -s tests/run_tests.gd              # all tests (221 checks)
+godot --headless --path . -s tests/run_tests.gd              # all tests (255 checks)
 OLLAMA_HOST=127.0.0.1:11436 godot --headless --path . -s tests/live_chat.gd   # ask a real model who it is
 python3 tools/screenshots.py                                 # regenerate every image in docs/
 ```
@@ -283,7 +295,8 @@ The tests cover:
 | `--drop[=px]` · `--squish` · `--press[=s]` | lift and drop · big squish · press and hold |
 | `--drag=vx,vy` | grab it by the top and move it at that speed for 0.4 s |
 | `--wireframe` · `--show-hitbox` | show the outline and triangles · the window, click area and passthrough |
-| `--menu` | open the right-click menu |
+| `--menu` · `--rename` | open the right-click menu · the rename box |
+| `--color=strawberry` · `--name=Bubbles` | a colour or name for this run only |
 | `--pet-size=0..2` · `--text-size=0..2` · `--pet=slime` · `--facing=left` · `--no-wander` | sizes, pet, direction, stay put |
 | `--shot=file.png --wait=s` | save a screenshot after `s` seconds, then quit |
 
