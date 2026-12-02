@@ -205,6 +205,17 @@ def perching() -> None:
     save(strip(frames, ["spots a window…", "…and hops up to sit on it"], cols=2), "perching")
 
 
+def ghost() -> None:
+    me = ("--pet=ghost", "--color=moonlight", "--name=Wisp")
+    moods = [("idle", "floating"), ("happy", "happy"), ("wave", "waving"), ("think", "thinking"), ("sleep", "asleep")]
+    frames = [shot(*me, f"--mood={m}", wait=1.4) for m, _ in moods]
+    frames.append(shot(*me, "--mood=idle", "--drag=0,-2500", wait=0.85))
+    save(strip(frames, [c for _, c in moods] + ["dragged"]), "ghost")
+    looks = [("moonlight", ""), ("lavender", "bow"), ("seafoam", "glasses"), ("pumpkin", "top-hat")]
+    frames = [shot("--pet=ghost", "--name=Wisp", f"--color={c}", f"--accessory={a}" if a else "--mood=idle", "--mood=idle", wait=1.2) for c, a in looks]
+    save(strip(frames, [c.capitalize() for c, _ in looks]), "ghost-colours")
+
+
 def accessories() -> None:
     wear = [("bow", "Bow"), ("leaf", "Leaf"), ("top-hat", "Top hat"), ("glasses", "Glasses")]
     frames = [shot("--mood=idle", f"--accessory={a}", wait=1.0) for a, _ in wear]
@@ -243,7 +254,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, perching, accessories, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, perching, ghost, accessories, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:

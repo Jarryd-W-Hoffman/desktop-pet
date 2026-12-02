@@ -52,6 +52,10 @@ func test_pets() -> void:
 	var pets: Dictionary = main.get_script_constant_map().PETS
 	check(not pets.is_empty(), "at least one pet")
 	for kind: String in pets:
+		var probe: Pet = (load(pets[kind]) as GDScript).new()
+		check(not probe.outline_points().is_empty(), kind + " reports its outline, so the bounds checks cover it")
+		probe.free()
+	for kind: String in pets:
 		var pet: Pet = (load(pets[kind]) as GDScript).new()
 		check(pet != null, kind + " builds")
 		check(pet._body.get_parent() == pet, kind + " calls super() in _init, so its layers are in the scene")
@@ -66,12 +70,8 @@ func test_pets() -> void:
 					pet.mood = m
 					for step in 12:
 						pet._process(0.07)
-					if pet is Slime:
-						var out := 0
-						for p in (pet as Slime)._outline():
-							if not bounds.has_point((pet as Slime)._xf(p)):
-								out += 1
-						check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
+					var out := _out_of(pet, bounds)
+					check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
 			# Dragged as fast as it goes in every direction, held by the top or the middle.
 			for m in [Pet.Mood.HELD, Pet.Mood.FALL]:
 				pet.mood = m
@@ -81,12 +81,8 @@ func test_pets() -> void:
 						pet._lag = Vector2.from_angle(TAU * i / 8.0) * Pet.LAG_MAX * size
 						pet._lag_v = Vector2.ZERO
 						pet._process(0.0)
-						if pet is Slime:
-							var out := 0
-							for p in (pet as Slime)._outline():
-								if not bounds.has_point((pet as Slime)._xf(p)):
-									out += 1
-							check(out == 0, "%s dragged %s (grab %.2f, %s) at %.2f stays in bounds (%d out)" % [kind, pet._lag.round(), grab_y, Pet.Mood.keys()[m], size, out])
+						var out := _out_of(pet, bounds)
+						check(out == 0, "%s dragged %s (grab %.2f, %s) at %.2f stays in bounds (%d out)" % [kind, pet._lag.round(), grab_y, Pet.Mood.keys()[m], size, out])
 				pet.let_go()
 				for i in 200:
 					pet._process(1.0 / 60.0)
@@ -103,17 +99,35 @@ func test_pets() -> void:
 					pet._process(1.0 / 40.0)
 					flattest = maxf(flattest, pet._squish)
 					tallest = minf(tallest, pet._squish)
-					if pet is Slime:
-						var out := 0
-						for p in (pet as Slime)._outline():
-							if not bounds.has_point((pet as Slime)._xf(p)):
-								out += 1
-						if out > 0 and not reported:
-							reported = true
-							check(false, "%s squish in %s at %.2f, step %d: %d points out" % [kind, Pet.Mood.keys()[m], size, step, out])
+					var out := _out_of(pet, bounds)
+					if out > 0 and not reported:
+						reported = true
+						check(false, "%s squish in %s at %.2f, step %d: %d points out" % [kind, Pet.Mood.keys()[m], size, step, out])
 				check(flattest > 0.9 and tallest < -0.3, "%s squishes flat (%.2f) and springs back tall (%.2f)" % [kind, flattest, tallest])
 				check(absf(pet._squish) < 0.05, "%s settles after a squish (%.2f)" % [kind, pet._squish])
 		pet.free()
+
+
+func _check_bounce(pet: Pet, kind: String) -> void:
+	pet.mood = Pet.Mood.IDLE
+	pet.bounce()
+	var peak := 0.0
+	var bounds := pet.local_bounds().grow(1.0)
+	var out := 0
+	for step in 60:
+		pet._process(1.0 / 60.0)
+		peak = minf(peak, pet._jump)
+		out += _out_of(pet, bounds)
+	check(peak < -40.0 and pet._jump == 0.0 and out == 0, "%s bounces up (%.0f px), lands, and stays in bounds (%d out)" % [kind, peak, out])
+
+
+## How many of the pet's outline points are outside `bounds`.
+func _out_of(pet: Pet, bounds: Rect2) -> int:
+	var out := 0
+	for p in pet.outline_points():
+		if not bounds.has_point(p):
+			out += 1
+	return out
 
 
 func test_ndjson() -> void:
@@ -173,23 +187,11 @@ func test_customise() -> void:
 				var look := [s._light, s._base, s._deep]
 				check(not seen.has(look), "%s %s has its own palette" % [kind, c])
 				seen[look] = true
-				var word: String = Slime.PALETTES[c].word
+				var word: String = s.palettes()[c].word
 				check(pet.description.contains(word), "%s %s is described as %s" % [kind, c, word])
 				check(s._light.get_luminance() > s._base.get_luminance() and s._base.get_luminance() > s._deep.get_luminance(), "%s %s shades from light to deep" % [kind, c])
 		check(descriptions.size() == names.size(), kind + " describes each colour differently")
-		if pet is Slime:
-			pet.mood = Pet.Mood.IDLE
-			pet.bounce()
-			var peak := 0.0
-			var bounds := pet.local_bounds().grow(1.0)
-			var out := 0
-			for step in 60:
-				pet._process(1.0 / 60.0)
-				peak = minf(peak, pet._jump)
-				for p in (pet as Slime)._outline():
-					if not bounds.has_point((pet as Slime)._xf(p)):
-						out += 1
-			check(peak < -40.0 and pet._jump == 0.0 and out == 0, "%s bounces up (%.0f px), lands, and stays in bounds (%d out)" % [kind, peak, out])
+		_check_bounce(pet, kind)
 		if pet is Slime:
 			var sl := pet as Slime
 			for wear in pet.accessories():

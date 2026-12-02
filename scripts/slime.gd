@@ -55,17 +55,37 @@ func accessories() -> PackedStringArray:
 
 
 func colors() -> PackedStringArray:
-	return PackedStringArray(PALETTES.keys())
+	return PackedStringArray(palettes().keys())
+
+
+## The named palettes, as in PALETTES. Pets built on this body override it.
+func palettes() -> Dictionary:
+	return PALETTES
+
+
+## What the model is told it is, given a colour word.
+func _describe(word: String) -> String:
+	return """a small, squishy, %s jelly slime with a little drip on top.
+You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.""" % word
+
+
+func outline_points() -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for p in _outline():
+		pts.append(_xf(p))
+	for shape: Dictionary in _accessory_shapes():
+		for p: Vector2 in shape.pts:
+			pts.append(_xf(p))
+	return pts
 
 
 func _apply_color() -> void:
-	var p: Dictionary = PALETTES[color] if PALETTES.has(color) else Palette.from_color(Color(color))
+	var p: Dictionary = palettes()[color] if palettes().has(color) else Palette.from_color(Color(color))
 	_light = p.light
 	_base = p.base
 	_deep = p.deep
 	_blush = p.blush
-	description = """a small, squishy, %s jelly slime with a little drip on top.
-You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.""" % p.word
+	description = _describe(p.word)
 	_body.queue_redraw()
 
 

@@ -49,7 +49,7 @@ const MAX_TOOL_ROUNDS := 3
 const ALARM_SECONDS := 60.0
 ## Menu name -> pet script. The first is the default.
 ## Add a pet: subclass Pet (see scripts/pet.gd) and list it here.
-const PETS := {"Slime": "res://scripts/slime.gd"}
+const PETS := {"Slime": "res://scripts/slime.gd", "Ghost": "res://scripts/ghost.gd"}
 const SIZE_NAMES := ["Small", "Medium", "Large"]
 ## Pet scale and chat text scale, per menu choice.
 const PET_SIZES := [0.95, 1.15, 1.5]

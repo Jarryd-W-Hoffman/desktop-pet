@@ -212,6 +212,12 @@ func accessories() -> PackedStringArray:
 	return PackedStringArray()
 
 
+## Every point of the drawing's edge (and anything it wears), in this node's local space.
+## Tests check these all stay inside local_bounds() whatever the pet is doing.
+func outline_points() -> PackedVector2Array:
+	return PackedVector2Array()
+
+
 ## Called when `color` changes: update the palette (and the description, if it mentions it).
 func _apply_color() -> void:
 	pass
