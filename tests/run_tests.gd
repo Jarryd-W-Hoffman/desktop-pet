@@ -19,6 +19,7 @@ func _init() -> void:
 	test_pet_name()
 	test_autostart()
 	test_strokes()
+	test_personality()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -222,6 +223,19 @@ func test_strokes() -> void:
 		still.feed(100.0 + sin(i * 2.0) * 3.0, i / 30.0) # a jittery but still hand
 	check(still.count(2.0) == 0, "jitter isn't a stroke")
 	check(st.count(t + 2.0) == 0, "strokes fade after a while")
+
+
+func test_personality() -> void:
+	for n: String in Personality.NAMES:
+		check(Personality.LINES.has(n) and Personality.HELLOS.has(n), n + " has a prompt line and a greeting")
+		check(Personality.hello(n, "Bubbles").contains("Bubbles"), n + " greeting names the pet")
+	check(Personality.pick("Grumpy") == "Cheerful", "unknown personality is cheerful")
+	var p := Conversation.system_prompt("Bubbles", "a jelly slime.", Personality.line("Sarcastic"))
+	check(p.begins_with("You are Bubbles, a jelly slime.\nYour personality: playfully sarcastic") and p.contains("speech bubble"), "personality goes after who it is")
+	check(not Conversation.system_prompt("M", "x.").contains("\n\n"), "no blank line without a personality")
+	var s := Slime.new()
+	check(not s.description.contains("cheerful"), "the slime's description leaves personality to the preset")
+	s.free()
 
 
 func test_conversation() -> void:

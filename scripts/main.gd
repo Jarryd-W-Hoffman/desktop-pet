@@ -6,7 +6,7 @@ extends Node2D
 ## Debug flags (after `--`): --shot=file.png --wait=S  --demo  --no-wander
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
-##   --menu (open the right-click menu)  --press[=s] (press and hold it)
+##   --menu[=Colour] (open the right-click menu, and a submenu)  --personality=calm  --press[=s] (press and hold it)
 ##   --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
@@ -28,6 +28,7 @@ const MENU_PET := 2000 ## + size index
 const MENU_TEXT := 2100 ## + size index
 const MENU_KIND := 2200 ## + index into PETS
 const MENU_COLOR := 2300 ## + index into buddy.colors()
+const MENU_PERSONALITY := 2400 ## + index into Personality.NAMES
 const MENU_RENAME := 1002
 const MENU_AUTOSTART := 1003
 ## Menu name -> pet script. The first is the default.
@@ -44,6 +45,9 @@ var note: PanelContainer
 var note_label: Label
 var _note_box := StyleBoxFlat.new()
 var menu: PopupMenu
+## Submenus of `menu`, by title.
+var _submenus := {}
+var _personality := "Cheerful"
 ## The "what should I be called?" box that Rename opens above the pet.
 var rename_box: PanelContainer
 var _rename_title: Label
@@ -131,7 +135,7 @@ func _ready() -> void:
 		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
 		buddy.flash(Pet.Mood.WAVE, 3.0)
-		say("Hi, I'm %s! Click me to chat.\nRight-click for options." % buddy.pet_name, 5.0)
+		say("%s Click me to chat.\nRight-click for options." % Personality.hello(_personality, buddy.pet_name), 5.0)
 	if _args.get("facing", "") == "left":
 		buddy.facing = -1.0
 
@@ -144,7 +148,17 @@ func _ready() -> void:
 	if _args.has("drag"):
 		_debug_drag.call_deferred()
 	if _args.has("menu"):
-		get_tree().create_timer(0.8).timeout.connect(func() -> void: _open_menu(_body_rect().get_center()))
+		get_tree().create_timer(0.8).timeout.connect(func() -> void:
+			_open_menu(_body_rect().get_center())
+			if _submenus.has(str(_args.menu)): # --menu=Colour: open that submenu too
+				await get_tree().process_frame
+				var i := _submenu_index(str(_args.menu))
+				menu.set_focused_item(i)
+				var sub: PopupMenu = _submenus[str(_args.menu)]
+				var row := float(menu.size.y) / maxf(1.0, menu.item_count)
+				sub.reset_size()
+				sub.position = menu.position + Vector2i(menu.size.x - 4, int(row * i))
+				sub.popup())
 	if _args.has("press"):
 		get_tree().create_timer(0.5).timeout.connect(func() -> void:
 			buddy.press(true)
@@ -189,6 +203,7 @@ func _apply_customisation() -> void:
 	buddy.color = str(_args.get("color", _load_setting(kind + "_color", ""))).capitalize()
 	var name := PetName.clean(str(_args.get("name", _load_setting(kind + "_name", ""))))
 	buddy.pet_name = name if not name.is_empty() else buddy.default_name
+	_personality = Personality.pick(str(_args.get("personality", _load_setting(kind + "_personality", ""))).capitalize())
 
 
 # --- layout & window -------------------------------------------------------
@@ -208,8 +223,9 @@ func _apply_sizes(first: bool = false) -> void:
 	_rename_input.custom_minimum_size = Vector2(220 * ui, 0)
 	_rename_field.set_corner_radius_all(int(8 * ui))
 	_rename_field.set_content_margin_all(7 * ui)
-	menu.add_theme_font_size_override("font_size", int(13 * ui))
-	menu.add_theme_constant_override("v_separation", int(6 * ui))
+	for m: PopupMenu in [menu] + _submenus.values():
+		m.add_theme_font_size_override("font_size", int(13 * ui))
+		m.add_theme_constant_override("v_separation", int(6 * ui))
 
 	var body := buddy.local_bounds()
 	var w := maxf(ChatPanel.WIDTH * ui, body.size.x) + 40.0 * ui
@@ -555,7 +571,7 @@ func _send(text: String) -> void:
 	_reply_open = true
 	panel.start_reply()
 	buddy.mood = Pet.Mood.THINK
-	ollama.chat(model, history.slice(0, history.size() - 1), Conversation.system_prompt(buddy.pet_name, buddy.description))
+	ollama.chat(model, history.slice(0, history.size() - 1), _system_prompt())
 
 
 func _on_token(piece: String) -> void:
@@ -581,6 +597,10 @@ func _on_failed(message: String) -> void:
 	buddy.mood = Pet.Mood.IDLE
 	if history.size() >= 2 and history[-1].role == "assistant":
 		history.resize(history.size() - 2)
+
+
+func _system_prompt() -> String:
+	return Conversation.system_prompt(buddy.pet_name, buddy.description, Personality.line(_personality))
 
 
 func _on_models(tags: Array) -> void:
@@ -676,41 +696,56 @@ func _build_menu() -> void:
 	add_child(menu)
 	menu.id_pressed.connect(_on_menu)
 	menu.popup_hide.connect(_update_passthrough.call_deferred)
+	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size"]:
+		var sub := PopupMenu.new()
+		sub.id_pressed.connect(_on_menu)
+		menu.add_child(sub)
+		_submenus[title] = sub
 	_rebuild_menu()
+
+
+## Fills a submenu with radio items `ids[i]` labelled `labels[i]`, ticking `ticked`.
+func _fill_choices(title: String, labels: Array, first_id: int, ticked: int) -> void:
+	var sub: PopupMenu = _submenus[title]
+	sub.clear()
+	for i in labels.size():
+		sub.add_radio_check_item(labels[i], first_id + i)
+		sub.set_item_checked(i, i == ticked)
+	menu.add_submenu_node_item(title, sub)
+
+
+func _submenu_index(title: String) -> int:
+	for i in menu.item_count:
+		if menu.get_item_submenu_node(i) == _submenus[title]:
+			return i
+	return -1
 
 
 func _rebuild_menu() -> void:
 	menu.clear()
+	var sub: PopupMenu = _submenus["Model"]
+	sub.clear()
 	if models.is_empty():
-		menu.add_item("No models found (refresh)", 999)
+		sub.add_item("No models found (refresh)", 999)
 	for i in models.size():
 		var name: String = models[i].name
-		menu.add_radio_check_item(name + ("  ☁" if Models.is_cloud(models[i]) else ""), i)
-		menu.set_item_checked(menu.get_item_index(i), name == model)
+		sub.add_radio_check_item(name + ("  ☁" if Models.is_cloud(models[i]) else ""), i)
+		sub.set_item_checked(i, name == model)
+	menu.add_submenu_node_item("Model", sub)
 	if PETS.size() > 1: # a choice only once there's more than one pet
-		menu.add_separator("Pet")
-		var kinds := PETS.keys()
-		for i in kinds.size():
-			menu.add_radio_check_item(kinds[i], MENU_KIND + i)
-			menu.set_item_checked(menu.get_item_index(MENU_KIND + i), kinds[i] == _pet_kind)
+		_fill_choices("Pet", PETS.keys(), MENU_KIND, PETS.keys().find(_pet_kind))
+	menu.add_separator(buddy.pet_name)
 	var colors := buddy.colors()
 	if not colors.is_empty():
-		menu.add_separator("Colour")
-		for i in colors.size():
-			menu.add_radio_check_item(colors[i], MENU_COLOR + i)
-			menu.set_item_checked(menu.get_item_index(MENU_COLOR + i), colors[i] == buddy.color)
+		_fill_choices("Colour", Array(colors), MENU_COLOR, colors.find(buddy.color))
+	_fill_choices("Personality", Personality.NAMES, MENU_PERSONALITY, Personality.NAMES.find(_personality))
 	menu.add_item("Rename %s…" % buddy.pet_name, MENU_RENAME)
-	menu.add_separator("Pet size")
-	for i in SIZE_NAMES.size():
-		menu.add_radio_check_item(SIZE_NAMES[i], MENU_PET + i)
-		menu.set_item_checked(menu.get_item_index(MENU_PET + i), i == _pet_size)
-	menu.add_separator("Text size")
-	for i in SIZE_NAMES.size():
-		menu.add_radio_check_item(SIZE_NAMES[i], MENU_TEXT + i)
-		menu.set_item_checked(menu.get_item_index(MENU_TEXT + i), i == _text_size)
 	menu.add_separator()
+	_fill_choices("Pet size", SIZE_NAMES, MENU_PET, _pet_size)
+	_fill_choices("Text size", SIZE_NAMES, MENU_TEXT, _text_size)
 	menu.add_check_item("Start on login", MENU_AUTOSTART)
 	menu.set_item_checked(menu.get_item_index(MENU_AUTOSTART), FileAccess.file_exists(_autostart_path()))
+	menu.add_separator()
 	menu.add_item("Clear chat", MENU_CLEAR)
 	menu.add_item("Quit Desktop Pet", MENU_QUIT)
 
@@ -759,11 +794,16 @@ func _on_menu(id: int) -> void:
 			_reply_open = false
 			history.clear()
 			panel.clear()
-			say("Hi, I'm %s!" % buddy.pet_name, 2.5)
+			say(Personality.hello(_personality, buddy.pet_name), 2.5)
 		_ when id >= MENU_COLOR and id < MENU_COLOR + buddy.colors().size():
 			buddy.color = buddy.colors()[id - MENU_COLOR]
 			_save_setting(_pet_kind.to_lower() + "_color", buddy.color)
 			buddy.flash(Pet.Mood.HAPPY, 1.2)
+		_ when id >= MENU_PERSONALITY and id < MENU_PERSONALITY + Personality.NAMES.size():
+			_personality = Personality.NAMES[id - MENU_PERSONALITY]
+			_save_setting(_pet_kind.to_lower() + "_personality", _personality)
+			buddy.flash(Pet.Mood.WAVE, 1.2)
+			say(Personality.hello(_personality, buddy.pet_name), 2.5)
 		_ when id >= MENU_PET and id < MENU_PET + SIZE_NAMES.size():
 			_pet_size = id - MENU_PET
 			_save_setting("pet_size", _pet_size)

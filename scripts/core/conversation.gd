@@ -9,9 +9,12 @@ so keep them short: usually one to three sentences, plain text, no markdown head
 If the user needs something longer (code, a list of steps), give it, but stay compact."""
 
 
-## The system prompt for a pet: who it is, then how to behave.
-static func system_prompt(name: String, description: String) -> String:
-	return "You are %s, %s\n%s" % [name, description, ASSISTANT_RULES]
+## The system prompt for a pet: who it is, its personality, then how to behave.
+static func system_prompt(name: String, description: String, personality := "") -> String:
+	var who := "You are %s, %s" % [name, description]
+	if not personality.is_empty():
+		who += "\n" + personality
+	return who + "\n" + ASSISTANT_RULES
 
 ## How many past messages (user + assistant) to send with each request.
 const MAX_TURNS := 16

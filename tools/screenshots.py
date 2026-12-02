@@ -160,7 +160,7 @@ def sizes() -> None:
 
 
 def menu() -> None:
-    img = shot("--mood=idle", "--menu", wait=1.8)
+    img = shot("--mood=idle", "--menu=Personality", wait=1.8)
     save(on_desktop(img.crop(union_box([img]))), "menu")
 
 

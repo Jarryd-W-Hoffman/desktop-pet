@@ -61,8 +61,7 @@ func _apply_color() -> void:
 	_deep = p.deep
 	_blush = p.blush
 	description = """a small, squishy, %s jelly slime with a little drip on top.
-You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.
-You're cheerful and a bit bouncy, but you keep your help clear and useful.""" % p.word
+You hop instead of walking, wobble when you laugh, and melt into a puddle when you nap.""" % p.word
 	_body.queue_redraw()
 
 
