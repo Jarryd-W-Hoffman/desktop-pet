@@ -28,13 +28,20 @@ done
 DIR="${XDG_DATA_HOME:-$HOME/.local/share}/desktop-pet/voice"
 PIPER_RELEASE="2023.11.14-2"
 WHISPER_TAG="v1.9.6"
+CMAKE_VERSION="4.5.1"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$DIR"
 
-fetch() { # url dest
+fetch() { # url dest: skipped if dest is already there, so reruns pick up where they stopped
+	if [[ -s "$2" ]]; then
+		echo "  have $(basename "$2")"
+		return
+	fi
 	echo "  downloading $(basename "$2")…"
-	curl -fL --progress-bar -o "$2.part" "$1" && mv "$2.part" "$2"
+	local progress=(-sS)
+	[[ -t 2 ]] && progress=(--progress-bar)
+	curl -fL "${progress[@]}" -o "$2.part" "$1" && mv "$2.part" "$2"
 }
 
 if [[ $PIPER == 1 ]]; then
@@ -44,10 +51,13 @@ if [[ $PIPER == 1 ]]; then
 		tar -C "$DIR" -xzf "$WORK/piper.tar.gz" # unpacks to piper/
 	fi
 	# Voices are named <lang>_<REGION>-<name>-<quality>, stored under lang/lang_REGION/name/quality/.
+	# A different voice than last time: replace it.
+	[[ "$(cat "$DIR/voice.name" 2>/dev/null)" == "$VOICE" ]] || rm -f "$DIR/voice.onnx" "$DIR/voice.onnx.json"
 	IFS='-' read -r LANG_REGION NAME QUALITY <<<"$VOICE"
 	BASE="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/${LANG_REGION%%_*}/$LANG_REGION/$NAME/$QUALITY/$VOICE.onnx"
 	fetch "$BASE" "$DIR/voice.onnx"
 	fetch "$BASE.json" "$DIR/voice.onnx.json"
+	echo "$VOICE" >"$DIR/voice.name"
 fi
 
 if [[ $WHISPER == 1 ]]; then
@@ -56,10 +66,10 @@ if [[ $WHISPER == 1 ]]; then
 		command -v g++ >/dev/null || { echo "whisper.cpp needs a C++ compiler: sudo apt install build-essential" >&2; exit 1; }
 		CMAKE="$(command -v cmake || true)"
 		if [[ -z "$CMAKE" ]]; then
-			echo "  no cmake: fetching one into a throwaway Python environment…"
-			python3 -m venv "$WORK/venv"
-			"$WORK/venv/bin/pip" install -q cmake
-			CMAKE="$WORK/venv/bin/cmake"
+			echo "  no cmake: using Kitware's prebuilt CMake $CMAKE_VERSION for this build only"
+			fetch "https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-x86_64.tar.gz" "$WORK/cmake.tar.gz"
+			tar -C "$WORK" -xzf "$WORK/cmake.tar.gz"
+			CMAKE="$WORK/cmake-$CMAKE_VERSION-linux-x86_64/bin/cmake"
 		fi
 		git clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp "$WORK/whisper.cpp"
 		echo "  building (a few minutes)…"
@@ -69,7 +79,9 @@ if [[ $WHISPER == 1 ]]; then
 			|| { tail -20 "$WORK/cmake.log" >&2; exit 1; }
 		install -m 755 "$WORK/build/bin/whisper-cli" "$DIR/whisper-cli"
 	fi
+	[[ "$(cat "$DIR/whisper.name" 2>/dev/null)" == "$MODEL" ]] || rm -f "$DIR/whisper.bin"
 	fetch "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$MODEL.bin" "$DIR/whisper.bin"
+	echo "$MODEL" >"$DIR/whisper.name"
 fi
 
 # Round trip: Piper says something, whisper.cpp writes down what it heard.
