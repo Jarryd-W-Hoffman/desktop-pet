@@ -11,6 +11,8 @@ signal token(text: String)
 signal tool_calls(calls: Array)
 signal finished
 signal failed(message: String)
+## The answer to an extract() call: the JSON it returned (null if it failed).
+signal extracted(data: Variant)
 
 var host := "127.0.0.1"
 var port := 11434
@@ -23,6 +25,7 @@ var _sent := false
 var _tags_request: HTTPRequest
 var _show_request: HTTPRequest
 var _show_model := ""
+var _extract_request: HTTPRequest
 
 
 func _init() -> void:
@@ -59,6 +62,26 @@ func show_capabilities(model: String) -> void:
 	_show_request.cancel_request()
 	_show_model = model
 	_show_request.request(base_url() + "/api/show", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"model": model}))
+
+
+## A one-off question answered as JSON matching `schema` (Ollama structured outputs), on
+## its own connection so it doesn't get in the way of a chat. Answers with `extracted`.
+func extract(model: String, messages: Array, schema: Dictionary) -> void:
+	if _extract_request == null:
+		_extract_request = HTTPRequest.new()
+		_extract_request.timeout = 120.0
+		add_child(_extract_request)
+		_extract_request.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+			var data: Variant = null
+			if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+				var reply: Variant = JSON.parse_string(body.get_string_from_utf8())
+				if reply is Dictionary and reply.get("message") is Dictionary:
+					data = JSON.parse_string(str(reply.message.get("content", "")))
+			extracted.emit(data))
+	_extract_request.cancel_request()
+	var body := {"model": model, "stream": false, "format": schema, "options": {"temperature": 0},
+		"messages": messages}
+	_extract_request.request(base_url() + "/api/chat", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body))
 
 
 func _on_show(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:

@@ -220,6 +220,14 @@ func end_reply() -> void:
 	_render()
 
 
+## A quiet line from the pet itself (not part of the conversation), like "I'll remember…".
+func add_note(text: String) -> void:
+	if _thinking or not _live.is_empty():
+		return # a reply is on its way; don't cut into it
+	_transcript += "[color=#8a8fa8][i]%s[/i][/color]\n\n" % _escape(text)
+	_render()
+
+
 func show_error(message: String) -> void:
 	_thinking = false
 	_commit_live()

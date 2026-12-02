@@ -11,6 +11,7 @@ extends Node2D
 ##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=#ff8800 (any colour)  --pick-color (open the colour wheel)
 ##   --fake-system=music,low,busy (pretend music's playing, the battery's low, the CPU's busy)
+##   --memories="a|b" (pretend it remembers these)
 ##   --listen-demo (the chat while listening; records nothing)
 ##   --perch=x,y,w,h (pretend a window is there and hop onto it)
 ##   --accessory=bow|leaf|top-hat|glasses
@@ -43,6 +44,7 @@ const MENU_NEW_CHAT := 1005
 const MENU_RECENT := 2500 ## + index into _recent
 const CHATS_PATH := "user://chats.json"
 const REMINDERS_PATH := "user://reminders.json"
+const MEMORIES_PATH := "user://memories.json"
 const MENU_FOCUS := 1006
 const MENU_CUSTOM_COLOR := 1007
 const MENU_SIT := 1008
@@ -50,6 +52,9 @@ const MENU_SPEAK := 1009
 const MENU_TALK := 1010
 const MENU_VOICE_LOOK := 1011
 const MENU_REACT := 1012
+const MENU_FORGET_ALL := 1013
+const MENU_LEARN := 1014
+const MENU_MEMORY := 2800 ## + index into memories (forgets it)
 const MENU_REMINDER := 2600 ## + index into reminders (cancels it)
 const MAX_TOOL_ROUNDS := 3
 const ALARM_SECONDS := 60.0
@@ -123,6 +128,9 @@ var _chase_cool := 10.0 ## seconds before it'll chase again
 var _last_mouse := Vector2i.ZERO
 var _mouse_speed := 0.0 ## px/s, smoothed
 var reminders: Array = [] ## see Reminders; soonest first
+var memories: Array = [] ## see Memories; oldest first
+var _learn_from := "" ## the message to pick lasting facts out of once the reply's done
+var _learning_from := "" ## the message an extract() call is about
 var _pending_calls: Array = []
 var _tool_rounds := 0
 var _alarm := 0.0 ## > 0 while a reminder is going off
@@ -211,6 +219,12 @@ func _ready() -> void:
 	panel.set_model(model)
 	_load_chats()
 	_load_reminders()
+	ollama.extracted.connect(_on_extracted)
+	if not _args.has("shot"):
+		memories = Memories.parse(FileAccess.get_file_as_string(MEMORIES_PATH))
+	elif _args.has("memories"): # --memories="a|b": pretend, for screenshots
+		for m in str(_args.memories).split("|"):
+			memories = Memories.add(memories, m, 0)[0]
 	if not _args.has("demo"):
 		ollama.list_models()
 
@@ -1094,6 +1108,8 @@ func say(text: String, seconds: float) -> void:
 
 func _send(text: String) -> void:
 	_ask(text, {"role": "user", "content": text})
+	if _reply_open and history.size() >= 2 and history[-2].content == text:
+		_learn_from = text # typed or spoken (not a dropped file): may say something about you
 
 
 ## Shows `shown` in the bubble and sends `message` (which may carry a file or images).
@@ -1110,6 +1126,7 @@ func _ask(shown: String, message: Dictionary) -> void:
 		return
 	_tool_rounds = 0
 	_pending_calls.clear()
+	_learn_from = ""
 	if shown != message.content:
 		message.shown = shown
 	history.append(message)
@@ -1146,6 +1163,38 @@ func _on_finished() -> void:
 		for sentence in _speech_stream.flush():
 			voice.say(sentence)
 	_save_chats()
+	_learn()
+
+
+# --- memories ---------------------------------------------------------------
+
+
+func _learning() -> bool:
+	return bool(_load_setting("learn_about_me", true))
+
+
+## Asks the model, separately, whether the last message said anything lasting about you.
+## Small models rarely think to call `remember` mid-chat, but are good at this one question.
+func _learn() -> void:
+	var text := _learn_from
+	_learn_from = ""
+	if text.is_empty() or not _learning() or not Memories.mentions_self(text) or model.is_empty():
+		return
+	_learning_from = text
+	ollama.extract(model, Memories.extract_messages(text), Memories.EXTRACT_SCHEMA)
+
+
+func _on_extracted(data: Variant) -> void:
+	var saved := PackedStringArray()
+	for fact in Memories.extracted_facts(data, _learning_from):
+		var res := Memories.add(memories, fact, int(Time.get_unix_time_from_system()))
+		memories = res[0]
+		if res[1] == "saved":
+			saved.append(fact)
+	if saved.is_empty():
+		return
+	_save_memories()
+	panel.add_note("💭 I'll remember: " + "; ".join(saved))
 
 
 func _on_failed(message: String) -> void:
@@ -1245,7 +1294,11 @@ func _drop_last_turn() -> void:
 
 ## Tools for this message: reminders, if the model can call tools (and it's not a picture).
 func _tools(message: Dictionary) -> Array:
-	return Reminders.tools() if _model_caps.has("tools") and not message.has("images") else []
+	return _all_tools() if _model_caps.has("tools") and not message.has("images") else []
+
+
+func _all_tools() -> Array:
+	return Reminders.tools() + Memories.tools()
 
 
 func _run_tools() -> void:
@@ -1258,7 +1311,7 @@ func _run_tools() -> void:
 	history[-1].tool_calls = calls
 	history.append_array(results)
 	history.append({"role": "assistant", "content": ""})
-	ollama.chat(model, history.slice(0, history.size() - 1), _system_prompt(), Reminders.tools())
+	ollama.chat(model, history.slice(0, history.size() - 1), _system_prompt(), _all_tools())
 
 
 func _run_tool(name: String, args: Dictionary) -> String:
@@ -1282,7 +1335,39 @@ func _run_tool(name: String, args: Dictionary) -> String:
 			reminders = res[1]
 			_save_reminders()
 			return "Cancelled: " + ", ".join(res[0].map(func(r: Dictionary) -> String: return r.text))
+		"remember":
+			var saved := PackedStringArray()
+			var notes := PackedStringArray()
+			for fact in Memories.facts_from(args):
+				var res := Memories.add(memories, fact, int(now_unix))
+				memories = res[0]
+				if res[1] == "saved":
+					saved.append(fact)
+				else:
+					notes.append("%s: %s" % [res[1], fact])
+			if saved.is_empty() and notes.is_empty():
+				return "Not saved: give the facts to remember."
+			if not saved.is_empty():
+				_save_memories()
+				buddy.flash(Pet.Mood.HAPPY, 1.0)
+			return "\n".join((["Remembered: " + "; ".join(saved)] if not saved.is_empty() else []) + Array(notes))
+		"forget":
+			var res := Memories.forget(memories, str(args.get("words", "")))
+			if res[0].is_empty():
+				var known := "\n".join(memories.map(func(m: Dictionary) -> String: return "- " + m.text))
+				return "Nothing remembered matched that. What you remember:\n" + (known if known != "" else "(nothing)")
+			memories = res[1]
+			_save_memories()
+			return "Forgot: " + "; ".join(res[0].map(func(m: Dictionary) -> String: return m.text))
 	return "Unknown tool: " + name
+
+
+func _save_memories() -> void:
+	if _args.has("shot"):
+		return
+	var f := FileAccess.open(MEMORIES_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(memories, "\t"))
 
 
 func _add_reminder(due: float, text: String) -> Dictionary:
@@ -1355,7 +1440,11 @@ func _system_prompt() -> String:
 	if system != "":
 		prompt += "\n" + system
 	if _model_caps.has("tools"):
-		prompt += "\nYou can set, list and cancel reminders and timers with your tools. Use them when asked to remind or time something."
+		prompt += "\nYou can set, list and cancel reminders and timers with your tools. Only set one when the user asks you to remind them or time something."
+		prompt += "\nWhen the user mentions something lasting about themselves (their name, people and pets in their life, hobbies, work, likes and dislikes), save it with remember. Use forget when they ask you to, or something stops being true."
+	var known := Memories.describe(memories)
+	if known != "":
+		prompt += "\n" + known
 	return prompt
 
 
@@ -1530,7 +1619,7 @@ func _build_menu() -> void:
 	add_child(menu)
 	menu.id_pressed.connect(_on_menu)
 	menu.popup_hide.connect(_update_passthrough.call_deferred)
-	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats", "Reminders", "Accessory", "Voice"]:
+	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats", "Reminders", "Memories", "Accessory", "Voice"]:
 		var sub := PopupMenu.new()
 		sub.id_pressed.connect(_on_menu)
 		menu.add_child(sub)
@@ -1595,6 +1684,21 @@ func _rebuild_menu() -> void:
 		rem.add_separator()
 	rem.add_item("Focus for %d minutes" % Reminders.FOCUS_MINUTES, MENU_FOCUS)
 	menu.add_submenu_node_item("Reminders" + (" (%d)" % reminders.size() if not reminders.is_empty() else ""), rem)
+	var mem: PopupMenu = _submenus["Memories"]
+	mem.clear()
+	if memories.is_empty():
+		mem.add_item("Nothing yet: tell %s about yourself" % buddy.pet_name, MENU_MEMORY - 1)
+		mem.set_item_disabled(0, true)
+	else:
+		mem.add_separator("Click one to forget it")
+		for i in memories.size():
+			mem.add_item(Attachment.snippet(memories[i].text, 40), MENU_MEMORY + i)
+		mem.add_separator()
+		mem.add_item("Forget everything", MENU_FORGET_ALL)
+	mem.add_separator()
+	mem.add_check_item("Pick up things I mention", MENU_LEARN)
+	mem.set_item_checked(mem.get_item_index(MENU_LEARN), _learning())
+	menu.add_submenu_node_item("Memories" + (" (%d)" % memories.size() if not memories.is_empty() else ""), mem)
 	_fill_voice_menu()
 	menu.add_separator()
 	_fill_choices("Pet size", SIZE_NAMES, MENU_PET, _pet_size)
@@ -1699,6 +1803,17 @@ func _on_menu(id: int) -> void:
 			buddy.color = buddy.colors()[id - MENU_COLOR]
 			_save_setting(_pet_kind.to_lower() + "_color", buddy.color)
 			buddy.flash(Pet.Mood.HAPPY, 1.2)
+		MENU_LEARN:
+			_save_setting("learn_about_me", not _learning())
+		MENU_FORGET_ALL:
+			memories.clear()
+			_save_memories()
+			say("All forgotten. Nice to meet you!", 2.5)
+		_ when id >= MENU_MEMORY and id < MENU_MEMORY + memories.size():
+			var m: Dictionary = memories[id - MENU_MEMORY]
+			memories.remove_at(id - MENU_MEMORY)
+			_save_memories()
+			say("Forgot: %s" % Attachment.snippet(m.text), 2.5)
 		_ when id >= MENU_REMINDER and id < MENU_REMINDER + reminders.size():
 			var r: Dictionary = reminders[id - MENU_REMINDER]
 			reminders.remove_at(id - MENU_REMINDER)

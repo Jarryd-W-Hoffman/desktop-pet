@@ -32,6 +32,7 @@ func _init() -> void:
 	test_speech()
 	test_sentence_stream()
 	test_system_state()
+	test_memories()
 	test_wearing()
 	test_ndjson()
 	test_models()
@@ -522,6 +523,40 @@ func test_system_state() -> void:
 	check(SystemState.events(base, busy) == PackedStringArray(["busy_on"]) and SystemState.events(busy, base) == PackedStringArray(["busy_off"]), "busy on and off")
 	check(SystemState.describe(SystemState.empty()) == "", "nothing to describe")
 	check(SystemState.describe(a) == "On the user's computer right now: music is playing (A), the battery is at 80% and draining.", "describe (%s)" % SystemState.describe(a))
+
+
+func test_memories() -> void:
+	var r := Memories.add([], "  Their name is Sam. ", 100)
+	check(r[1] == "saved" and r[0] == [{"text": "Their name is Sam", "at": 100}], "saves, trimmed")
+	check(Memories.add(r[0], "their name is sam", 200)[1] == "already known", "no duplicates")
+	check(Memories.add(r[0], "   ", 200)[1] == "empty" and Memories.add(r[0], "x".repeat(201), 200)[1] == "too long", "empty and too long")
+	var many: Array = []
+	for i in Memories.MAX + 3:
+		many = Memories.add(many, "fact %d" % i, i)[0]
+	check(many.size() == Memories.MAX and many[0].text == "fact 3", "oldest go past the limit")
+	var list: Array = Memories.add(Memories.add(r[0], "They're learning Spanish", 1)[0], "They love Spanish food", 2)[0]
+	var f := Memories.forget(list, "spanish.")
+	check(f[0].size() == 2 and f[1].size() == 1, "forget removes every match")
+	check(Memories.forget(list, " ")[0].is_empty(), "forget with no words forgets nothing")
+	var loose := Memories.forget(Memories.add([], "They are learning to play the cello", 0)[0], "playing the cello")
+	check(loose[0].size() == 1, "forget matches loosely when there's no exact match")
+	check(Memories.forget(list, "the user")[0].is_empty(), "small words alone match nothing")
+	check(Memories.forget(list, "piano")[0].is_empty(), "unrelated words match nothing")
+	check(Memories.describe([]) == "", "nothing remembered, no prompt")
+	check(Memories.describe(r[0]).ends_with("\n- Their name is Sam"), "prompt lists them")
+	check(Memories.parse(JSON.stringify(list)) == list and Memories.parse("{oops").is_empty() and Memories.parse("[1, {\"text\": 2}]").is_empty(), "parse round trip, tolerates junk")
+	check(Memories.facts_from({"facts": ["a", " ", "b "]}) == PackedStringArray(["a", "b"]), "facts from a list")
+	check(Memories.facts_from({"facts": "[\"a\", \"b\"]"}) == PackedStringArray(["a", "b"]) and Memories.facts_from({"fact": "a"}) == PackedStringArray(["a"]) and Memories.facts_from({}).is_empty(), "facts sent as a string, or as fact")
+	check(Memories.mentions_self("Hi! My name's Sam") and Memories.mentions_self("i'm learning the cello") and Memories.mentions_self("I love jazz"), "notices things said about yourself")
+	check(not Memories.mentions_self("What's a good snack?") and not Memories.mentions_self("Mystery novels are fun") and not Memories.mentions_self("Write a haiku about Myanmar"), "and not other messages")
+	var msg := "Hi! My name's Sam, and my cat Biscuit hates mornings."
+	var got := Memories.extracted_facts({"facts": ["The user's name is Sam.", "The user has a cat named Biscuit", "The user's name is Priya", "Priya has a cat", "The user is tired today", "The user is in the process of cooking pasta", "The user may like cats", "The user enjoys music", ""]}, msg)
+	check(got == PackedStringArray(["The user's name is Sam", "The user has a cat named Biscuit"]), "only facts grounded in the message (%s)" % got)
+	check(Memories.extracted_facts(null, msg).is_empty() and Memories.extracted_facts([1], msg).is_empty(), "junk answers give nothing")
+	var em := Memories.extract_messages("hello")
+	check(em[0].role == "system" and em[-1] == {"role": "user", "content": "hello"} and em.size() == 2 + Memories.EXTRACT_EXAMPLES.size() * 2, "extraction messages: rules, examples, then the message")
+	var names := Memories.tools().map(func(t: Dictionary) -> String: return t.function.name)
+	check(names == ["remember", "forget"], "tools")
 
 
 func test_speech() -> void:
