@@ -50,6 +50,10 @@ func _init() -> void:
 	_body.draw.connect(_draw_slime)
 
 
+func accessories() -> PackedStringArray:
+	return PackedStringArray(["Bow", "Leaf", "Top hat", "Glasses"])
+
+
 func colors() -> PackedStringArray:
 	return PackedStringArray(PALETTES.keys())
 
@@ -67,7 +71,7 @@ You hop instead of walking, wobble when you laugh, and melt into a puddle when y
 
 func local_bounds() -> Rect2:
 	var k := pet_scale
-	return Rect2(-128 * k, -170 * k, 256 * k, 232 * k)
+	return Rect2(-128 * k, -205 * k, 256 * k, 267 * k) # room above for a hat on a jump
 
 
 func click_rect() -> Rect2:
@@ -224,6 +228,8 @@ func _pose(m: Mood) -> void:
 	_hop = maxf(_hop, -16.0) # a spring pop and a happy hop don't stack into a launch
 	_hop += _jump # a double-click jump goes on top
 	drip[0] += _lean * 1.5
+	if accessory == "Top hat":
+		drip[1] = minf(drip[1], 3.0) # tucked under the hat
 	if _eyes == "open" and _blink > 0.0:
 		_eyes = "closed"
 	if _eyes == "squeeze":
@@ -324,12 +330,82 @@ func _draw_slime() -> void:
 	outline.append(pts[0])
 	_body.draw_polyline(outline, INK, 3.6 * pet_scale, true)
 	_draw_face()
+	_draw_accessory()
 	if wireframe:
 		for i in range(0, pts.size(), 2):
 			_body.draw_circle(pts[i], 1.8 * pet_scale, Color("e8742a"), true, -1.0, true)
 		_body.draw_circle(verts[0], 4.0 * pet_scale, Color("6366f1"), true, -1.0, true)
 	if _streaks > 0.0:
 		_draw_streaks()
+
+
+## A point on the rest outline at angle `a`, pushed `out` px further out (no wobble).
+func _rest_point(a: float, out := 0.0) -> Vector2:
+	var c := Vector2(0, -H * 0.5)
+	var v := sin(a)
+	var y := pow(v, 0.32) if v > 0.0 else v
+	var p := Vector2(cos(a) * W * (1.0 + 0.07 * minf(v, 0.0)), c.y + y * H * 0.5)
+	return p + (p - c).normalized() * out
+
+
+## The accessory as shapes in rest space: {pts, fill, line (px, 0 = none), closed}.
+func _accessory_shapes() -> Array:
+	var shapes: Array = []
+	match accessory:
+		"Bow":
+			var a := _rest_point(-1.05, 1.0)
+			var tilt := 0.5
+			for side in [-1.0, 1.0]:
+				shapes.append({"pts": _rest_ellipse(a + Vector2(side * 11.5, 0).rotated(tilt), 12.0, 7.5, tilt + side * 0.35), "fill": Color("ff6b9a"), "line": 2.2, "closed": true})
+			shapes.append({"pts": _rest_ellipse(a, 5.0, 5.5, tilt), "fill": Color("e2457a"), "line": 2.2, "closed": true})
+		"Leaf":
+			var drip_a: float = _bumps[0][0] if not _bumps.is_empty() else -PI / 2
+			var tip := _rest_point(drip_a, float(_bumps[0][1]) if not _bumps.is_empty() else 9.0)
+			var top := tip + Vector2(0, -11).rotated(_lean)
+			shapes.append({"pts": PackedVector2Array([tip, top]), "fill": Color.TRANSPARENT, "line": 2.6, "closed": false})
+			for side in [-1.0, 1.0]:
+				var leaf_rot: float = -PI / 2 + side * 0.95
+				shapes.append({"pts": _rest_ellipse(top + Vector2(7.5, 0).rotated(leaf_rot), 8.0, 3.8, leaf_rot), "fill": Color("74c95a"), "line": 2.0, "closed": true})
+		"Top hat":
+			var base := Vector2(5, -H + 1)
+			var tilt := 0.12
+			var crown := PackedVector2Array()
+			for p in [Vector2(-14, 0), Vector2(14, 0), Vector2(12.5, -27), Vector2(-12.5, -27)]:
+				crown.append(base + (p as Vector2).rotated(tilt))
+			var band := PackedVector2Array()
+			for p in [Vector2(-14, -1), Vector2(14, -1), Vector2(13.7, -6), Vector2(-13.7, -6)]:
+				band.append(base + (p as Vector2).rotated(tilt))
+			shapes.append({"pts": crown, "fill": Color("3a2a3e"), "line": 2.2, "closed": true})
+			shapes.append({"pts": band, "fill": Color("e2457a"), "line": 0.0, "closed": true})
+			shapes.append({"pts": _rest_ellipse(base + Vector2(0, 1), 23.0, 4.5, tilt), "fill": Color("3a2a3e"), "line": 2.2, "closed": true})
+		"Glasses":
+			var ey := -H * 0.43
+			for side in [-1.0, 1.0]:
+				shapes.append({"pts": _rest_ellipse(Vector2(FACE_X + side * 19.0, ey), 12.0, 12.0, 0.0), "fill": Color(1, 1, 1, 0.16), "line": 2.6, "closed": true})
+			shapes.append({"pts": PackedVector2Array([Vector2(FACE_X - 7.5, ey - 2), Vector2(FACE_X + 7.5, ey - 2)]), "fill": Color.TRANSPARENT, "line": 2.6, "closed": false})
+	return shapes
+
+
+func _rest_ellipse(c: Vector2, rx: float, ry: float, rot: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 18:
+		var a := TAU * i / 18.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry).rotated(rot))
+	return pts
+
+
+## Draws the accessory through _xf, so it squishes, stretches and wobbles with the body.
+func _draw_accessory() -> void:
+	for shape: Dictionary in _accessory_shapes():
+		var pts := PackedVector2Array()
+		for p: Vector2 in shape.pts:
+			pts.append(_xf(p))
+		if shape.fill.a > 0.0 and pts.size() >= 3:
+			_fill(pts, shape.fill)
+		if shape.line > 0.0:
+			if shape.closed:
+				pts.append(pts[0])
+			_body.draw_polyline(pts, INK, shape.line * pet_scale, true)
 
 
 ## Faint speed lines rushing up past its head while it falls.

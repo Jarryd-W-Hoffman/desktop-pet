@@ -187,6 +187,27 @@ func test_customise() -> void:
 					if not bounds.has_point((pet as Slime)._xf(p)):
 						out += 1
 			check(peak < -40.0 and pet._jump == 0.0 and out == 0, "%s bounces up (%.0f px), lands, and stays in bounds (%d out)" % [kind, peak, out])
+		if pet is Slime:
+			var sl := pet as Slime
+			for wear in pet.accessories():
+				pet.accessory = wear
+				var out := 0
+				var bounds := pet.local_bounds().grow(1.0)
+				for size in [0.95, 1.5]:
+					pet.pet_scale = size
+					for m in Pet.Mood.values():
+						pet.mood = m
+						for step in 6:
+							pet._process(0.07)
+						for shape: Dictionary in sl._accessory_shapes():
+							for p: Vector2 in shape.pts:
+								if not bounds.has_point(sl._xf(p)):
+									out += 1
+				check(out == 0, "%s wearing %s stays in bounds in every mood (%d out)" % [kind, wear, out])
+				check(not sl._accessory_shapes().is_empty(), "%s %s draws something" % [kind, wear])
+			pet.accessory = "Crown"
+			check(pet.accessory == "", "an unknown accessory means none")
+			pet.pet_scale = 1.15
 		pet.color = "Tartan"
 		check(pet.color == names[0], kind + " falls back to its default colour for an unknown one")
 		pet.pet_name = "Bubbles"

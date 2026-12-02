@@ -9,6 +9,7 @@ extends Node2D
 ##   --menu[=Colour] (open the right-click menu, and a submenu)  --personality=calm  --press[=s] (press and hold it)
 ##   --remind="text" --remind-in=S (a reminder S seconds from now)
 ##   --clipboard="text" (ask about it as if copied)  --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
+##   --accessory=bow|leaf|top-hat|glasses
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
@@ -30,6 +31,7 @@ const MENU_TEXT := 2100 ## + size index
 const MENU_KIND := 2200 ## + index into PETS
 const MENU_COLOR := 2300 ## + index into buddy.colors()
 const MENU_PERSONALITY := 2400 ## + index into Personality.NAMES
+const MENU_ACCESSORY := 2700 ## 0 = none, then + 1 + index into buddy.accessories()
 const MENU_RENAME := 1002
 const MENU_AUTOSTART := 1003
 const MENU_CLIPBOARD := 1004
@@ -242,6 +244,8 @@ func _make_pet() -> void:
 func _apply_customisation() -> void:
 	var kind := _pet_kind.to_lower()
 	buddy.color = str(_args.get("color", _load_setting(kind + "_color", ""))).capitalize()
+	var wear := str(_args.get("accessory", _load_setting(kind + "_accessory", ""))).replace("-", " ").capitalize()
+	buddy.accessory = wear.replace("Top Hat", "Top hat")
 	var name := PetName.clean(str(_args.get("name", _load_setting(kind + "_name", ""))))
 	buddy.pet_name = name if not name.is_empty() else buddy.default_name
 	_personality = Personality.pick(str(_args.get("personality", _load_setting(kind + "_personality", ""))).capitalize())
@@ -1072,7 +1076,7 @@ func _build_menu() -> void:
 	add_child(menu)
 	menu.id_pressed.connect(_on_menu)
 	menu.popup_hide.connect(_update_passthrough.call_deferred)
-	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats", "Reminders"]:
+	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats", "Reminders", "Accessory"]:
 		var sub := PopupMenu.new()
 		sub.id_pressed.connect(_on_menu)
 		menu.add_child(sub)
@@ -1114,6 +1118,9 @@ func _rebuild_menu() -> void:
 	var colors := buddy.colors()
 	if not colors.is_empty():
 		_fill_choices("Colour", Array(colors), MENU_COLOR, colors.find(buddy.color))
+	var wear := buddy.accessories()
+	if not wear.is_empty():
+		_fill_choices("Accessory", ["None"] + Array(wear), MENU_ACCESSORY, wear.find(buddy.accessory) + 1)
 	_fill_choices("Personality", Personality.NAMES, MENU_PERSONALITY, Personality.NAMES.find(_personality))
 	menu.add_item("Rename %s…" % buddy.pet_name, MENU_RENAME)
 	menu.add_separator()
@@ -1218,6 +1225,12 @@ func _on_menu(id: int) -> void:
 			_restore_chat(chat)
 			_save_chats()
 			open_chat()
+		_ when id >= MENU_ACCESSORY and id <= MENU_ACCESSORY + buddy.accessories().size():
+			var i := id - MENU_ACCESSORY
+			buddy.accessory = "" if i == 0 else buddy.accessories()[i - 1]
+			_save_setting(_pet_kind.to_lower() + "_accessory", buddy.accessory)
+			buddy.squish(0.35)
+			buddy.flash(Pet.Mood.HAPPY, 1.2)
 		_ when id >= MENU_PERSONALITY and id < MENU_PERSONALITY + Personality.NAMES.size():
 			_personality = Personality.NAMES[id - MENU_PERSONALITY]
 			_save_setting(_pet_kind.to_lower() + "_personality", _personality)

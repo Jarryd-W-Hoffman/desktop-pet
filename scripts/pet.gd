@@ -13,6 +13,11 @@ const INK := Color("2e1727")
 ## description tells the model what it is ("You are <name>, <description>").
 var pet_name := "Pet"
 var description := "a small creature."
+## Something it wears: one of accessories(), or "" for nothing.
+var accessory := "":
+	set(v):
+		accessory = v if accessories().has(v) else ""
+		_body.queue_redraw()
 ## The name it has until the user renames it.
 var default_name := "Pet"
 ## One of colors(). Setting it recolours the pet; an unknown name picks the default.
@@ -197,6 +202,11 @@ func _update_lag(delta: float) -> void:
 
 ## The colours this pet comes in, by name. The first is its default.
 func colors() -> PackedStringArray:
+	return PackedStringArray()
+
+
+## Things this pet can wear, by name.
+func accessories() -> PackedStringArray:
 	return PackedStringArray()
 
 
