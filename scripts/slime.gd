@@ -160,6 +160,16 @@ func _pose(m: Mood) -> void:
 			_bumps.append([-0.3 - flap, 15.0 * ramp, 0.28])
 			_bumps.append([PI + 0.3 + flap, 15.0 * ramp, 0.28])
 			_streaks = ramp
+		Mood.YAWN:
+			# Stretches up tall with a big yawn, arms out, then settles.
+			var y := sin(clampf(_mood_t / 1.8, 0.0, 1.0) * PI)
+			_sy *= 1.0 + 0.12 * y
+			_sx *= 1.0 - 0.06 * y
+			_lean = -0.04 * y
+			_eyes = "closed"
+			_mouth = "O" if y > 0.3 else "smile"
+			_bumps.append([-0.35, 16.0 * y, 0.28])
+			_bumps.append([PI + 0.35, 16.0 * y, 0.28])
 		Mood.PETTED:
 			# Melts a little under your hand and leans into it, eyes shut, content.
 			_sy = 0.93 + sin(_t * 2.0) * 0.015

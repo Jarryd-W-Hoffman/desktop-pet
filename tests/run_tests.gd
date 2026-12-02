@@ -20,6 +20,7 @@ func _init() -> void:
 	test_autostart()
 	test_strokes()
 	test_personality()
+	test_day_time()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -236,6 +237,17 @@ func test_personality() -> void:
 	var s := Slime.new()
 	check(not s.description.contains("cheerful"), "the slime's description leaves personality to the preset")
 	s.free()
+
+
+func test_day_time() -> void:
+	check(DayTime.period(5) == "morning" and DayTime.period(11) == "morning", "morning is 5 to 12")
+	check(DayTime.period(12) == "afternoon" and DayTime.period(17) == "evening" and DayTime.period(22) == "night" and DayTime.period(3) == "night", "afternoon, evening, night")
+	check(DayTime.greeting(8) == "Good morning!" and DayTime.greeting(23) == "You're up late!", "greetings")
+	check(DayTime.sleep_after(23) < DayTime.sleep_after(19) and DayTime.sleep_after(19) < DayTime.sleep_after(10), "sleepier later in the day")
+	check(DayTime.sleepy(22) and DayTime.sleepy(2) and not DayTime.sleepy(14), "yawns at night")
+	var d := DayTime.describe({"year": 2026, "month": 12, "day": 2, "weekday": 3, "hour": 21, "minute": 4})
+	check(d == "It's Wednesday 2 December 2026, 9:04 pm (evening).", "describes the time: " + d)
+	check(DayTime.describe({"year": 2026, "month": 1, "day": 1, "weekday": 4, "hour": 0, "minute": 30}).contains("12:30 am (night)"), "midnight is 12 am")
 
 
 func test_conversation() -> void:

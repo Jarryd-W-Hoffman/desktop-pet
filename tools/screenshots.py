@@ -171,6 +171,14 @@ def petting() -> None:
     save(timeline(["--mood=idle", "--bounce"], [-0.2, 0.08, 0.2, 0.3, 0.4, 0.5, 0.65, 1.1]), "bounce")
 
 
+def daytime() -> None:
+    hours = [(8, "8 am"), (14, "2 pm"), (19, "7 pm"), (23, "11 pm")]
+    frames = [shot(f"--hour={h}", wait=1.6) for h, _ in hours]
+    save(strip(frames, [c for _, c in hours], cols=2), "daytime")
+    frames = [shot("--mood=yawn", wait=w) for w in (0.75, 1.3, 1.9)]
+    save(strip(frames, ["", "a big yawn", ""]), "yawn")
+
+
 def colours() -> None:
     names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
     frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
@@ -196,7 +204,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:

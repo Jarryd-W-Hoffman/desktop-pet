@@ -7,7 +7,7 @@ extends Node2D
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
 ##   --menu[=Colour] (open the right-click menu, and a submenu)  --personality=calm  --press[=s] (press and hold it)
-##   --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
+##   --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
@@ -79,6 +79,7 @@ var _hitbox: Node2D ## --show-hitbox overlay
 var _strokes := Strokes.new()
 var _click_wait := 0.0 ## > 0: a click is waiting to see if a second one follows
 var _giggle_quiet := 0.0 ## seconds until it says "that tickles" again
+var _yawn_timer := 30.0
 var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
 var _pet_size := 1
@@ -131,11 +132,12 @@ func _ready() -> void:
 			"sleep": Pet.Mood.SLEEP, "think": Pet.Mood.THINK, "talk": Pet.Mood.TALK,
 			"wave": Pet.Mood.WAVE, "happy": Pet.Mood.HAPPY, "walk": Pet.Mood.WALK,
 			"fall": Pet.Mood.FALL, "held": Pet.Mood.HELD, "listen": Pet.Mood.LISTEN,
-			"petted": Pet.Mood.PETTED, "giggle": Pet.Mood.GIGGLE,
+			"petted": Pet.Mood.PETTED, "giggle": Pet.Mood.GIGGLE, "yawn": Pet.Mood.YAWN,
 		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
 		buddy.flash(Pet.Mood.WAVE, 3.0)
-		say("%s Click me to chat.\nRight-click for options." % Personality.hello(_personality, buddy.pet_name), 5.0)
+		say("%s %s\nClick me to chat. Right-click for options." % [DayTime.greeting(_hour()), Personality.hello(_personality, buddy.pet_name)], 5.0)
+		_save_setting("greeted", Time.get_date_string_from_system())
 	if _args.get("facing", "") == "left":
 		buddy.facing = -1.0
 
@@ -384,7 +386,12 @@ func _process(delta: float) -> void:
 
 	if buddy.mood == Pet.Mood.SLEEP:
 		return
-	if _idle_time > SLEEP_AFTER and _target_x < 0.0:
+	if DayTime.sleepy(_hour()) and _target_x < 0.0:
+		_yawn_timer -= delta
+		if _yawn_timer <= 0.0:
+			_yawn_timer = randf_range(35.0, 80.0)
+			buddy.flash(Pet.Mood.YAWN, 1.8)
+	if _idle_time > DayTime.sleep_after(_hour()) and _target_x < 0.0:
 		buddy.mood = Pet.Mood.SLEEP
 		return
 
@@ -497,7 +504,12 @@ func _on_click() -> void:
 	_wake()
 	if was_asleep:
 		buddy.flash(Pet.Mood.WAVE, 2.0)
-		say("Oh! Hi there.", 2.5)
+		var today := Time.get_date_string_from_system()
+		if DayTime.period(_hour()) == DayTime.MORNING and _load_setting("greeted", "") != today:
+			_save_setting("greeted", today)
+			say("Good morning! Did you sleep well?", 3.0)
+		else:
+			say("Oh! Hi there.", 2.5)
 		return
 	if panel.visible:
 		close_chat()
@@ -600,7 +612,15 @@ func _on_failed(message: String) -> void:
 
 
 func _system_prompt() -> String:
-	return Conversation.system_prompt(buddy.pet_name, buddy.description, Personality.line(_personality))
+	var now := Time.get_datetime_dict_from_system()
+	if _args.has("hour"):
+		now.hour = int(_args.hour)
+	return Conversation.system_prompt(buddy.pet_name, buddy.description, Personality.line(_personality)) + "\n" + DayTime.describe(now)
+
+
+## The local hour (or --hour=H for testing).
+func _hour() -> int:
+	return int(_args.get("hour", Time.get_datetime_dict_from_system().hour))
 
 
 func _on_models(tags: Array) -> void:
@@ -862,6 +882,8 @@ func _load_setting(key: String, fallback: Variant) -> Variant:
 
 
 func _save_setting(key: String, value: Variant) -> void:
+	if _args.has("shot"):
+		return # screenshots never change your settings
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value(SETTINGS_SECTION, key, value)

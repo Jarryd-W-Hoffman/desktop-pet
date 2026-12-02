@@ -4,7 +4,7 @@ extends Node2D
 ## the ground shadow. Subclasses draw the creature itself into `_body` and pose it in
 ## `_pose()`. The node's origin is the ground point under the pet.
 
-enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL, PETTED, GIGGLE }
+enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL, PETTED, GIGGLE, YAWN }
 
 const HEART := Color("f0627a")
 const INK := Color("2e1727")
