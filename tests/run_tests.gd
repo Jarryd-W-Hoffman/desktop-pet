@@ -18,6 +18,7 @@ func _init() -> void:
 	test_customise()
 	test_pet_name()
 	test_autostart()
+	test_strokes()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -166,6 +167,19 @@ func test_customise() -> void:
 				check(pet.description.contains(word), "%s %s is described as %s" % [kind, c, word])
 				check(s._light.get_luminance() > s._base.get_luminance() and s._base.get_luminance() > s._deep.get_luminance(), "%s %s shades from light to deep" % [kind, c])
 		check(descriptions.size() == names.size(), kind + " describes each colour differently")
+		if pet is Slime:
+			pet.mood = Pet.Mood.IDLE
+			pet.bounce()
+			var peak := 0.0
+			var bounds := pet.local_bounds().grow(1.0)
+			var out := 0
+			for step in 60:
+				pet._process(1.0 / 60.0)
+				peak = minf(peak, pet._jump)
+				for p in (pet as Slime)._outline():
+					if not bounds.has_point((pet as Slime)._xf(p)):
+						out += 1
+			check(peak < -40.0 and pet._jump == 0.0 and out == 0, "%s bounces up (%.0f px), lands, and stays in bounds (%d out)" % [kind, peak, out])
 		pet.color = "Tartan"
 		check(pet.color == names[0], kind + " falls back to its default colour for an unknown one")
 		pet.pet_name = "Bubbles"
@@ -190,6 +204,24 @@ func test_autostart() -> void:
 	check(Autostart.entry("/opt/pet", "", "").contains("\nExec=/opt/pet\n"), "exported build runs on its own")
 	check(Autostart.quote('a"b$c') == '"a\\"b\\$c"', "quotes and escapes")
 	check(Autostart.quote("100%") == "100%%", "percent doubled")
+
+
+func test_strokes() -> void:
+	var st := Strokes.new()
+	var t := 0.0
+	for i in 60: # slowly: one sweep each way per second
+		t += 1.0 / 30.0
+		st.feed(sin(t * TAU) * 40.0, t)
+	check(st.count(t) >= 2 and st.count(t) < 5, "slow strokes are petting (%d)" % st.count(t))
+	for i in 30: # fast: four a second
+		t += 1.0 / 30.0
+		st.feed(sin(t * TAU * 4.0) * 40.0, t)
+	check(st.count(t) >= 5, "fast strokes are tickling (%d)" % st.count(t))
+	var still := Strokes.new()
+	for i in 60:
+		still.feed(100.0 + sin(i * 2.0) * 3.0, i / 30.0) # a jittery but still hand
+	check(still.count(2.0) == 0, "jitter isn't a stroke")
+	check(st.count(t + 2.0) == 0, "strokes fade after a while")
 
 
 func test_conversation() -> void:

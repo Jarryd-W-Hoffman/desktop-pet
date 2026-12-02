@@ -4,7 +4,7 @@ extends Node2D
 ## the ground shadow. Subclasses draw the creature itself into `_body` and pose it in
 ## `_pose()`. The node's origin is the ground point under the pet.
 
-enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL }
+enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL, PETTED, GIGGLE }
 
 const HEART := Color("f0627a")
 const INK := Color("2e1727")
@@ -55,6 +55,11 @@ var _lag := Vector2.ZERO
 var _lag_v := Vector2.ZERO
 var _grab := Vector2.ZERO ## the held point, in local space
 var _held := false
+## A jump (double-click): height above the ground in px (negative = up) and its speed.
+const JUMP_HEIGHT := 56.0
+const JUMP_GRAVITY := 2200.0
+var _jump := 0.0
+var _jump_v := 0.0
 var _mood_t := 0.0 ## seconds the shown mood has been showing
 var _last_shown := Mood.IDLE
 var _flash_mood := Mood.IDLE
@@ -96,6 +101,23 @@ func press(down: bool) -> void:
 	_pressed_down = down
 	if down:
 		_squish_v = maxf(_squish_v, 4.0)
+
+
+## Jumps straight up and lands with a squish.
+func bounce() -> void:
+	if _jump == 0.0:
+		_jump_v = -sqrt(2.0 * JUMP_GRAVITY * JUMP_HEIGHT)
+
+
+func _update_jump(delta: float) -> void:
+	if _jump == 0.0 and _jump_v == 0.0:
+		return
+	_jump_v += JUMP_GRAVITY * delta
+	_jump += _jump_v * delta
+	if _jump >= 0.0:
+		_jump = 0.0
+		_jump_v = 0.0
+		squish(0.55)
 
 
 func _update_squish(delta: float) -> void:
@@ -212,6 +234,7 @@ func _process(delta: float) -> void:
 		_mood_t = 0.0
 	_update_squish(delta)
 	_update_lag(delta)
+	_update_jump(delta)
 	_blink = maxf(0.0, _blink - delta)
 	_sway = maxf(0.0, _sway - delta)
 	_next_blink -= delta
@@ -228,10 +251,10 @@ func _process(delta: float) -> void:
 
 
 func _update_hearts(delta: float) -> void:
-	if shown_mood() == Mood.HAPPY:
+	if shown_mood() in [Mood.HAPPY, Mood.PETTED]:
 		_heart_timer -= delta
 		if _heart_timer <= 0.0:
-			_heart_timer = 0.18
+			_heart_timer = 0.18 if shown_mood() == Mood.HAPPY else 0.45
 			_hearts.append({
 				"pos": _head_pos() + Vector2(randf_range(-45, 45), randf_range(-45, -5)) * pet_scale,
 				"vel": Vector2(randf_range(-15, 15), randf_range(-60, -35)) * pet_scale,

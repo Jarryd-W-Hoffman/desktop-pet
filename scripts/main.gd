@@ -7,6 +7,7 @@ extends Node2D
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
 ##   --menu (open the right-click menu)  --press[=s] (press and hold it)
+##   --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
@@ -18,6 +19,9 @@ const GRAVITY := 2600.0
 const WALK_SPEED := 70.0
 const SLEEP_AFTER := 120.0 ## seconds without interaction
 const DRAG_THRESHOLD := 5.0
+const DOUBLE_CLICK := 0.25 ## seconds a click waits, in case it's the first of a double-click
+const PET_STROKES := 2 ## strokes within Strokes.WINDOW that count as petting…
+const TICKLE_STROKES := 5 ## …and as tickling
 const MENU_CLEAR := 1000
 const MENU_QUIT := 1001
 const MENU_PET := 2000 ## + size index
@@ -68,6 +72,9 @@ var _press_feet := Vector2.ZERO
 var _wx := 0.0 ## sub-pixel window x while walking
 var _note_timer := 0.0
 var _hitbox: Node2D ## --show-hitbox overlay
+var _strokes := Strokes.new()
+var _click_wait := 0.0 ## > 0: a click is waiting to see if a second one follows
+var _giggle_quiet := 0.0 ## seconds until it says "that tickles" again
 var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
 var _pet_size := 1
@@ -120,6 +127,7 @@ func _ready() -> void:
 			"sleep": Pet.Mood.SLEEP, "think": Pet.Mood.THINK, "talk": Pet.Mood.TALK,
 			"wave": Pet.Mood.WAVE, "happy": Pet.Mood.HAPPY, "walk": Pet.Mood.WALK,
 			"fall": Pet.Mood.FALL, "held": Pet.Mood.HELD, "listen": Pet.Mood.LISTEN,
+			"petted": Pet.Mood.PETTED, "giggle": Pet.Mood.GIGGLE,
 		}.get(_args.mood, Pet.Mood.IDLE)
 	else:
 		buddy.flash(Pet.Mood.WAVE, 3.0)
@@ -142,6 +150,8 @@ func _ready() -> void:
 			buddy.press(true)
 			await get_tree().create_timer(float(_args.press) if str(_args.press).is_valid_float() else 0.6).timeout
 			buddy.press(false))
+	if _args.has("bounce"):
+		get_tree().create_timer(0.5).timeout.connect(_on_double_click)
 	if _args.has("rename"):
 		get_tree().create_timer(0.6).timeout.connect(open_rename)
 	if _args.has("wireframe"):
@@ -319,6 +329,11 @@ func _process(delta: float) -> void:
 	var win := get_window()
 	var mouse := DisplayServer.mouse_get_position()
 	buddy.look_at_point = Vector2(mouse - win.position) - buddy.position
+	if _click_wait > 0.0:
+		_click_wait -= delta
+		if _click_wait <= 0.0:
+			_on_click()
+	_update_petting(delta, Vector2(mouse - win.position))
 
 	if _note_timer > 0.0:
 		_note_timer -= delta
@@ -404,8 +419,11 @@ func _input(event: InputEvent) -> void:
 				if _dragging:
 					_dragging = false
 					_drop()
+				elif _click_wait > 0.0: # the second click of a double-click
+					_click_wait = 0.0
+					_on_double_click()
 				else:
-					_on_click()
+					_click_wait = DOUBLE_CLICK
 				get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and on_body:
 			_open_menu(mb.position)
@@ -424,6 +442,35 @@ func _input(event: InputEvent) -> void:
 		elif panel.visible:
 			close_chat()
 			get_viewport().set_input_as_handled()
+
+
+func _on_double_click() -> void:
+	_wake()
+	buddy.bounce()
+	buddy.flash(Pet.Mood.HAPPY, 1.0)
+
+
+## Stroking the pointer back and forth over the pet pets it; doing it fast tickles it.
+func _update_petting(delta: float, pointer: Vector2) -> void:
+	_giggle_quiet = maxf(0.0, _giggle_quiet - delta)
+	var t := Time.get_ticks_msec() / 1000.0
+	if _args.has("stroke"): # debug: a pretend hand stroking it, slowly or fast
+		var hz := 4.0 if _args.stroke == "fast" else 1.0
+		pointer = _body_rect().get_center() + Vector2(sin(t * TAU * hz) * 40.0, 0)
+	if _pressed or _falling or rename_box.visible or not _body_rect().has_point(pointer):
+		_strokes.lift()
+	else:
+		_strokes.feed(pointer.x, t)
+	var n := _strokes.count(t)
+	if n >= TICKLE_STROKES:
+		_wake()
+		buddy.flash(Pet.Mood.GIGGLE, 0.5)
+		if _giggle_quiet <= 0.0 and not panel.visible:
+			_giggle_quiet = 8.0
+			say("Hehe, that tickles!", 1.8)
+	elif n >= PET_STROKES and buddy.mood != Pet.Mood.SLEEP:
+		_idle_time = 0.0
+		buddy.flash(Pet.Mood.PETTED, 0.6)
 
 
 func _on_click() -> void:

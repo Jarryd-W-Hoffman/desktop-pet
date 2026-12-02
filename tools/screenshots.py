@@ -33,8 +33,9 @@ def shot(*args: str, wait: float = 1.2) -> Image.Image:
     """Runs Desktop Pet with `args`, returns the window as RGBA."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "shot.png"
-        # Fixed sizes, so your own saved settings don't change the pictures.
-        sizes = [a for a in ("--pet-size=1", "--text-size=1") if not any(x.startswith(a[:-1]) for x in args)]
+        # Fixed sizes, colour and name, so your own saved settings don't change the pictures.
+        fixed = ("--pet-size=1", "--text-size=1", "--color=mint", "--name=Mochi")
+        sizes = [a for a in fixed if not any(x.split("=")[0] == a.split("=")[0] for x in args)]
         cmd = [GODOT, "--path", str(ROOT), "--", *args, *sizes, "--no-wander", f"--shot={path}", f"--wait={wait}"]
         subprocess.run(cmd, capture_output=True, timeout=60, check=False)
         if not path.exists():
@@ -163,6 +164,13 @@ def menu() -> None:
     save(on_desktop(img.crop(union_box([img]))), "menu")
 
 
+def petting() -> None:
+    frames = [shot("--mood=idle", wait=1.0), shot("--mood=idle", "--stroke=slow", wait=2.4),
+              shot("--mood=idle", "--stroke=fast", wait=2.4)]
+    save(strip(frames, ["leave it be", "stroke it slowly", "rub it fast"]), "petting")
+    save(timeline(["--mood=idle", "--bounce"], [-0.2, 0.08, 0.2, 0.3, 0.4, 0.5, 0.65, 1.1]), "bounce")
+
+
 def colours() -> None:
     names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
     frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
@@ -188,7 +196,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:

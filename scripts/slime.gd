@@ -161,6 +161,24 @@ func _pose(m: Mood) -> void:
 			_bumps.append([-0.3 - flap, 15.0 * ramp, 0.28])
 			_bumps.append([PI + 0.3 + flap, 15.0 * ramp, 0.28])
 			_streaks = ramp
+		Mood.PETTED:
+			# Melts a little under your hand and leans into it, eyes shut, content.
+			_sy = 0.93 + sin(_t * 2.0) * 0.015
+			_sx = 1.06
+			_lean = clampf(look_at_point.x / 400.0, -0.08, 0.08) * facing
+			_eyes = "happy"
+			_wob = 0.7
+		Mood.GIGGLE:
+			# Shivers and bounces with laughter, arms flapping.
+			_sx += sin(_t * 38.0) * 0.035
+			_sy -= sin(_t * 38.0) * 0.03
+			_hop = -absf(sin(_t * 13.0)) * 6.0
+			_lean = sin(_t * 9.0) * 0.06
+			_eyes = "squeeze"
+			talk = true
+			_wob = 2.2
+			_bumps.append([-0.4 + sin(_t * 20.0) * 0.25, 14.0, 0.28])
+			_bumps.append([PI + 0.4 - sin(_t * 20.0) * 0.25, 14.0, 0.28])
 		Mood.HAPPY:
 			var s := absf(sin(_t * 6.5))
 			_hop = -s * 14.0
@@ -195,6 +213,7 @@ func _pose(m: Mood) -> void:
 	_sx = clampf(_sx, 0.6, 1.75)
 	_sy = clampf(_sy, 0.3, 1.38)
 	_hop = maxf(_hop, -16.0) # a spring pop and a happy hop don't stack into a launch
+	_hop += _jump # a double-click jump goes on top
 	drip[0] += _lean * 1.5
 	if _eyes == "open" and _blink > 0.0:
 		_eyes = "closed"
