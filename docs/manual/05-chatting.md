@@ -58,7 +58,14 @@ so keep them short: usually one to three sentences, plain text, no markdown head
 If the user needs something longer (code, a list of steps), give it, but stay compact.
 It's Wednesday 2 December 2026, 2:46 pm (afternoon).
 You're wearing a top hat.                                          ← if it is
-You can set, list and cancel reminders and timers with your tools. ← if the model can call tools
+On the user's computer right now: music is playing (…), the battery is at 64% and draining.
+                                                                   ← React to my computer
+You can set, list and cancel reminders and timers with your tools. Only set one when the user asks
+you to remind them or time something.
+When the user mentions something lasting about themselves (…), save it with remember. Use forget
+when they ask you to, or something stops being true.                ← if the model can call tools
+What you remember about the user from earlier chats (…):
+- The user's name is Sam                                           ← if it remembers anything
 ```
 
 So when you ask *"What are you?"*, qwen2.5:3b answers something like *"I am Mochi, a cheerful mint-green jelly slime…"*. Wisp gets its own first two lines (*"a small, friendly, moonlight-white ghost who floats a little above the ground…"*), and the colour word follows whatever colour you pick.
@@ -154,4 +161,4 @@ Errors appear in the bubble, and the message that failed is taken out of the his
 
 ## See also
 
-- [Helping out](11-helping-out.md) · [Voice](12-voice.md) · [Settings](06-settings.md) · [Making a pet](08-making-a-pet.md)
+- [Helping out](11-helping-out.md) · [Voice](12-voice.md) · [Remembering you](13-remembering.md) · [Settings](06-settings.md) · [Making a pet](08-making-a-pet.md)

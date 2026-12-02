@@ -17,9 +17,10 @@ Everything Desktop Pet does, one part at a time: what it's for, how it works, an
 | 🪟 | [The window](07-the-window.md) | A transparent, click-through window that walks along the screen; several screens, other windows, X11, Wayland |
 | 🧩 | [Making a pet](08-making-a-pet.md) | The `Pet` base class, writing a new pet step by step, how Wisp builds on Mochi, and testing it |
 | 🛠️ | [Development](09-development.md) | Tests, debug flags, screenshots, packaging, CI and releases, and finding your way around the code |
-| 🤗 | [Playing with Mochi](10-playing.md) | Petting and tickling, jumping, chasing the pointer, day and night, sitting on windows, moving between screens |
+| 🤗 | [Playing with Mochi](10-playing.md) | Petting and tickling, jumping, chasing the pointer, day and night, sitting on windows, moving between screens, reacting to music, the battery and a busy computer |
 | 📎 | [Helping out](11-helping-out.md) | Dropping files, help with copied text, saved chats, reminders and timers |
-| 🎤 | [Voice](12-voice.md) | Setting up whisper.cpp and Piper, talking to Mochi, hearing it answer |
+| 🎤 | [Voice](12-voice.md) | Setting up whisper.cpp and Piper, talking to Mochi, hearing it answer sentence by sentence |
+| 🧠 | [Remembering you](13-remembering.md) | What it remembers and how it picks things up, seeing and forgetting memories |
 
 ## Conventions
 

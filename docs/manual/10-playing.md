@@ -1,6 +1,6 @@
 # Playing with Mochi
 
-Mochi does more than sit there. Stroke it, tickle it, make it jump, tease it with the pointer, and it keeps its own day: sleepier at night, a good-morning when it wakes. When it's bored of the floor it climbs onto your windows, and it wanders between your screens.
+Mochi does more than sit there. Stroke it, tickle it, make it jump, tease it with the pointer, and it keeps its own day: sleepier at night, a good-morning when it wakes. When it's bored of the floor it climbs onto your windows, and it wanders between your screens. It notices what your computer is up to as well: it dances to your music and gets tired when the battery's low.
 
 ![Three Mochis: left alone it looks around; stroked slowly it closes its eyes contentedly with hearts; rubbed fast it squeezes its eyes shut and says: Hehe, that tickles!](../images/petting.png)
 
@@ -119,9 +119,38 @@ screen beside (left/right) = the one whose edge touches this one's (within 4 px)
                              and that overlaps it top to bottom
 ```
 
+## Reacting to your computer
+
+![Three Mochis: dancing with its arms up under "Ooh, Lo-fi Beats – Rainy Afternoon!"; slumped with heavy eyelids under "I'm getting tired… 15% battery. Could you plug me in?"; and with a sweat drop beside its head under "Phew, your computer's working hard!"](../images/reacting.png)
+
+| When | Mochi |
+| --- | --- |
+| music is playing | dances where it is, bopping at about 120 beats a minute with its arms up in turn, and says the song's name when it changes |
+| the battery drops to 20% | slumps, with heavy eyelids and a drooping drip, and asks to be plugged in |
+| the battery drops to 10% | asks again, and sends a desktop notification |
+| you plug it in | perks up: *"Ahh, that's better!"* |
+| the computer is working hard | a sweat drop runs down beside its head, whatever it's doing |
+
+The model is told too, so it knows what's on: *"On the user's computer right now: music is playing (Lo-fi Beats – Rainy Afternoon), the battery is at 64% and draining."*
+
+Every 5 seconds, on a background thread so it never stutters, it looks at:
+
+```text
+music:    gdbus: the session's org.mpris.MediaPlayer2.* players (Spotify, Firefox, VLC, …)
+            the first with PlaybackStatus "Playing" -> its Metadata: artist – title
+battery:  /sys/class/power_supply/*: the first Battery that isn't a device's (a mouse, a pen)
+            capacity, and status Charging / Full / Not charging = plugged in
+busy:     /proc/loadavg: 1-minute load per core above 0.9 -> busy; below 0.6 -> calm again
+            (two thresholds, so it doesn't flicker on and off)
+```
+
+It only remarks on a *change*: a new song at most every 10 minutes, the busy remark at most every half hour, and the battery once at 20% and once at 10%. It doesn't wake up from a nap to tell you, and it keeps quiet while the chat is open.
+
+Turn it all off with Right-click ▸ **React to my computer**.
+
 ## Tips
 
-- **Want to see it?** `--stroke=slow` and `--stroke=fast` pet or tickle it with a pretend hand, `--bounce` jumps, `--hour=23` pretends it's late, `--perch=demo` hops onto a pretend window.
+- **Want to see it?** `--stroke=slow` and `--stroke=fast` pet or tickle it with a pretend hand, `--bounce` jumps, `--hour=23` pretends it's late, `--perch=demo` hops onto a pretend window, `--fake-system=music,low,busy` pretends music's on, the battery's low and the computer is busy.
 - **Mochi on a window you're about to maximise?** It falls off when there's no room above the window. No harm done.
 - **Too sleepy at night?** It only naps sooner; any click wakes it.
 

@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/GDScript-typed-478cbf" alt="Typed GDScript">
     <img src="https://img.shields.io/badge/platform-Linux%20(X11%20·%20Wayland)-6366f1" alt="Linux, X11 and Wayland">
     <img src="https://img.shields.io/badge/AI-Ollama%2C%20local-22c55e" alt="Local AI through Ollama">
-    <img src="https://img.shields.io/badge/tests-661%20checks-22c55e" alt="661 test checks">
+    <img src="https://img.shields.io/badge/tests-740%20checks-22c55e" alt="740 test checks">
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
 - **A companion, not a window.** Desktop Pet has no window frame and no title bar. Mochi sits on the bottom edge of your screen (or on top of your windows), above everything else, and the rest of the screen stays clickable.
 - **Private by default.** Mochi talks to [Ollama](https://ollama.com) on your own machine, and listens and speaks with local tools too. Your questions, files and voice never leave it.
 - **Alive, not animated.** Mochi isn't a sprite sheet. It's drawn from scratch every frame, so it can squash, stretch, wobble and react to exactly how you handle it.
-- **Actually helpful.** Drop a file on it to have it read, ask about whatever you just copied, or ask it to remind you about something in twenty minutes.
+- **Actually helpful.** Drop a file on it to have it read, ask about whatever you just copied, or ask it to remind you about something in twenty minutes. It remembers what you tell it about yourself.
 - **Built to grow.** Every pet shares one small base class. Wisp the ghost is a single script that reshapes Mochi's body.
 
 ## Features
@@ -111,10 +111,26 @@ Just ask: *"remind me to stretch in 20 minutes"*, *"what reminders do I have?"*,
 
 ### 🎤 Voice
 
-Press the microphone in the chat and talk; Mochi writes down what you said with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and answers. Turn on **Voice ▸ Read replies aloud** and it speaks its answers with [Piper](https://github.com/rhasspy/piper), or your desktop's speech-dispatcher. It's all local: `tools/get_voice.sh` sets it up.
+Press the microphone in the chat and talk; Mochi writes down what you said with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and answers. Turn on **Voice ▸ Read replies aloud** and it speaks its answers with [Piper](https://github.com/rhasspy/piper), or your desktop's speech-dispatcher, starting at the first full stop rather than waiting for the whole answer. It's all local: `tools/get_voice.sh` sets it up.
 
 <p align="center">
     <img src="docs/images/voice.png" alt="The chat bubble while listening: a red stop button beside the text box, which says: Listening… press ■ to stop." width="45%">
+</p>
+
+### 🧠 It remembers you
+
+Mention your name, your cat or what you're learning, and Mochi remembers it in every chat after: *"💭 I'll remember: You have a cat named Biscuit"*. Ask it to forget something, or open **Memories ▸** to see everything it knows and click to forget. It's kept in one small file on your computer.
+
+<p align="center">
+    <img src="docs/images/memories.png" alt="The Memories submenu: Your name is Sam; You're learning to play the cello; You have a cat named Biscuit; You live in Brisbane; Forget everything; Pick up things I mention." width="34%">
+</p>
+
+### 🎵 It notices your computer
+
+Mochi dances when music's playing (and says what song), slumps with heavy eyelids when the battery's low and asks to be plugged in, and breaks a sweat when the computer is working hard. The model knows what's going on too.
+
+<p align="center">
+    <img src="docs/images/reacting.png" alt="Three Mochis: dancing with its arms up under the name of the song; slumped and tired asking to be plugged in at 15% battery; and with a sweat drop beside its head saying the computer's working hard." width="90%">
 </p>
 
 ### ⚙️ Make it yours
@@ -123,7 +139,7 @@ Press the microphone in the chat and talk; Mochi writes down what you said with 
 - **Accessories:** a bow, a leaf sprout, a top hat or glasses. They squish, stretch and wobble with it.
 - **Name and personality:** rename it, and choose how it talks.
 - **Sizes** for high-resolution screens, for both the pet and the chat text.
-- **Start on login**, and **Sit on windows** if you'd rather it didn't.
+- **Start on login**, and turn off **Sit on windows** or **React to my computer** if you'd rather it didn't.
 
 <p align="center">
     <img src="docs/images/colours.png" alt="Mochi in six colours: mint, strawberry, blueberry, lemon, peach and grape." width="900">
@@ -156,6 +172,7 @@ The features above are the short version. The **[user manual](docs/manual/README
 | [How Mochi is drawn](docs/manual/04-how-mochi-is-drawn.md) | [Chatting](docs/manual/05-chatting.md) | [Settings](docs/manual/06-settings.md) |
 | [The window](docs/manual/07-the-window.md) | [Making a pet](docs/manual/08-making-a-pet.md) | [Development](docs/manual/09-development.md) |
 | [Playing with Mochi](docs/manual/10-playing.md) | [Helping out](docs/manual/11-helping-out.md) | [Voice](docs/manual/12-voice.md) |
+| [Remembering you](docs/manual/13-remembering.md) | | |
 
 ## Controls
 
@@ -280,6 +297,27 @@ sequenceDiagram
     Note over Pet: at 10:52: note, bounce, notification, chime
 ```
 
+### Remembering you: a second, narrow question
+
+Small models rarely call a `remember` tool on their own mid-chat. So after a reply, if your message said something about you, Desktop Pet asks the model one narrow question with [structured outputs](https://ollama.com/blog/structured-outputs) and a few worked examples, then keeps only the facts that are really in what you wrote:
+
+```mermaid
+sequenceDiagram
+    participant You
+    participant Pet as Desktop Pet
+    participant M as Model (Ollama)
+    You->>Pet: My cat Biscuit just knocked my tea over.
+    Pet->>M: chat(…)
+    M-->>Pet: Oh no! …
+    Note over Pet: mentions "my": worth asking
+    Pet->>M: extract: lasting facts? format {"facts": [string]}
+    M-->>Pet: {"facts": ["The user has a cat named Biscuit"]}
+    Pet->>Pet: grounded? "Biscuit" and "cat" are in the message: save
+    Note over Pet: every chat after: in the system prompt
+```
+
+[Remembering you](docs/manual/13-remembering.md) has the details, including why the grounding check is needed.
+
 ### Sitting on windows
 
 ```text
@@ -302,6 +340,7 @@ Desktop Pet keeps everything in Godot's user folder, `~/.local/share/godot/app_u
 | `settings.cfg` | your choices (below) |
 | `chats.json` | the current chat and the last ten (text only; pictures aren't saved) |
 | `reminders.json` | reminders that haven't gone off yet |
+| `memories.json` | what it remembers about you (Memories ▸ to see or forget) |
 
 ```ini
 [settings]
@@ -314,6 +353,8 @@ slime_name="Bubbles"        ; …name (empty = its own name)…
 slime_personality="Calm"    ; …personality…
 slime_accessory="Top hat"   ; …and accessory
 sit_on_windows=true
+react_to_computer=true
+learn_about_me=true         ; Memories ▸ Pick up things I mention
 speak_replies=false
 greeted="2026-12-02"        ; the last morning it said good morning
 ```
@@ -331,7 +372,7 @@ greeted="2026-12-02"        ; the last morning it said good morning
 | Tests | A headless Godot test runner, `tests/run_tests.gd` |
 | Builds | GitHub Actions: tests and a Linux package on every PR, a release for every `v*` tag |
 
-The code keeps **pure logic** (streaming, tool calls, reminders, time of day, colours, window parsing, speech commands) in small static classes in `scripts/core/`, so it can be tested without a window. `main.gd` handles the window and behaviour, `pet.gd`, `slime.gd` and `ghost.gd` the pets, `chat_panel.gd` the bubble, `ollama.gd` the network, `voice.gd` speaking and listening, and `window_spy.gd` other windows.
+The code keeps **pure logic** (streaming, tool calls, reminders, memories, time of day, colours, window parsing, speech, the computer's state) in small static classes in `scripts/core/`, so it can be tested without a window. `main.gd` handles the window and behaviour, `pet.gd`, `slime.gd` and `ghost.gd` the pets, `chat_panel.gd` the bubble, `ollama.gd` the network, `voice.gd` speaking and listening, `window_spy.gd` other windows, and `system_watch.gd` music, the battery and the CPU.
 
 ```text
 desktop-pet/
@@ -348,9 +389,9 @@ desktop-pet/
 │   ├── ollama.gd          ← streaming client, tool calls, model capabilities
 │   ├── voice.gd           ← recording, transcribing, speaking
 │   ├── window_spy.gd      ← finds windows to sit on, off the main thread
-│   └── core/              ← pure helpers: ndjson, models, conversation, reminders, speech, xwin, …
+│   └── core/              ← pure helpers: ndjson, models, conversation, reminders, memories, speech, system_state, xwin, …
 ├── tests/
-│   ├── run_tests.gd       ← headless tests (661 checks)
+│   ├── run_tests.gd       ← headless tests (740 checks)
 │   └── live_chat.gd       ← smoke test against a real Ollama
 ├── tools/
 │   ├── screenshots.py     ← regenerates every image in docs/
@@ -379,13 +420,13 @@ Honestly, a game engine isn't the obvious choice for a desktop assistant. Deskto
 
 - **Drawing and animation are what it's for.** A frame loop, a canvas API, triangle arrays, springs at 240 Hz: Mochi's jelly would be much harder in a web view.
 - **Transparent, click-through windows** are one project setting and one function call (`window_set_mouse_passthrough`).
-- **Small and self-contained:** one engine binary, about 4,300 lines of GDScript, no node_modules. The release is a single 74 MB file.
+- **Small and self-contained:** one engine binary, about 5,100 lines of GDScript, no node_modules. The release is a single 74 MB file.
 - **GDScript, not C#:** C# would need the .NET build of Godot and ship the .NET runtime, adding memory and start-up time to something that runs all day, with no gain at this size.
 
 ## Development
 
 ```bash
-godot --headless --path . -s tests/run_tests.gd              # all tests (661 checks)
+godot --headless --path . -s tests/run_tests.gd              # all tests (740 checks)
 OLLAMA_HOST=127.0.0.1:11436 godot --headless --path . -s tests/live_chat.gd   # ask a real model who it is
 OLLAMA_HOST=127.0.0.1:11436 python3 tools/screenshots.py     # regenerate every image in docs/
 GODOT=godot tools/package.sh                                 # build dist/desktop-pet-<version>-linux-x86_64.tar.gz

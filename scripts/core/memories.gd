@@ -75,6 +75,25 @@ static func tools() -> Array:
 	]
 
 
+## A memory as said to you: "The user has a cat" -> "You have a cat".
+static func shown(text: String) -> String:
+	for pair in [["The user's ", "Your "], ["The user is ", "You're "], ["The user was ", "You were "], ["The user has ", "You have "],
+			["The user does ", "You do "], ["The user ", "You "]]:
+		if text.begins_with(pair[0]):
+			var rest := text.substr(pair[0].length())
+			if pair[0] == "The user ": # "likes" -> "like", "lives" -> "live"
+				var verb := rest.get_slice(" ", 0)
+				if verb.ends_with("ies"):
+					verb = verb.left(-3) + "y"
+				elif verb.ends_with("es") and verb.left(-2).right(2) in ["sh", "ch", "ss"]:
+					verb = verb.left(-2)
+				elif verb.ends_with("s") and not verb.ends_with("ss"):
+					verb = verb.left(-1)
+				rest = verb + rest.substr(rest.get_slice(" ", 0).length())
+			return pair[1] + rest
+	return text
+
+
 ## Whether a message might say something lasting about its writer (worth asking the model to
 ## pick out): "my", "I'm", "I love"… A cheap filter, so most messages cost nothing extra.
 static func mentions_self(text: String) -> bool:

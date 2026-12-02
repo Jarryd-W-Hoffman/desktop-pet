@@ -555,6 +555,8 @@ func test_memories() -> void:
 	check(Memories.extracted_facts(null, msg).is_empty() and Memories.extracted_facts([1], msg).is_empty(), "junk answers give nothing")
 	var em := Memories.extract_messages("hello")
 	check(em[0].role == "system" and em[-1] == {"role": "user", "content": "hello"} and em.size() == 2 + Memories.EXTRACT_EXAMPLES.size() * 2, "extraction messages: rules, examples, then the message")
+	var said := ["The user's name is Sam", "The user is learning chess", "The user has a cat", "The user lives in Leeds", "The user hates mornings", "The user studies law", "The user watches anime", "Sam plays golf"].map(Memories.shown)
+	check(said == ["Your name is Sam", "You're learning chess", "You have a cat", "You live in Leeds", "You hate mornings", "You study law", "You watch anime", "Sam plays golf"], "memories said to you (%s)" % [said])
 	var names := Memories.tools().map(func(t: Dictionary) -> String: return t.function.name)
 	check(names == ["remember", "forget"], "tools")
 

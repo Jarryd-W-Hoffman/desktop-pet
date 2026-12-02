@@ -1194,7 +1194,7 @@ func _on_extracted(data: Variant) -> void:
 	if saved.is_empty():
 		return
 	_save_memories()
-	panel.add_note("💭 I'll remember: " + "; ".join(saved))
+	panel.add_note("💭 I'll remember: " + "; ".join(Array(saved).map(Memories.shown)))
 
 
 func _on_failed(message: String) -> void:
@@ -1692,7 +1692,7 @@ func _rebuild_menu() -> void:
 	else:
 		mem.add_separator("Click one to forget it")
 		for i in memories.size():
-			mem.add_item(Attachment.snippet(memories[i].text, 40), MENU_MEMORY + i)
+			mem.add_item(Attachment.snippet(Memories.shown(memories[i].text), 40), MENU_MEMORY + i)
 		mem.add_separator()
 		mem.add_item("Forget everything", MENU_FORGET_ALL)
 	mem.add_separator()
@@ -1813,7 +1813,7 @@ func _on_menu(id: int) -> void:
 			var m: Dictionary = memories[id - MENU_MEMORY]
 			memories.remove_at(id - MENU_MEMORY)
 			_save_memories()
-			say("Forgot: %s" % Attachment.snippet(m.text), 2.5)
+			say("Forgot: %s" % Attachment.snippet(Memories.shown(m.text)), 2.5)
 		_ when id >= MENU_REMINDER and id < MENU_REMINDER + reminders.size():
 			var r: Dictionary = reminders[id - MENU_REMINDER]
 			reminders.remove_at(id - MENU_REMINDER)
