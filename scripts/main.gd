@@ -32,6 +32,9 @@ const MENU_PERSONALITY := 2400 ## + index into Personality.NAMES
 const MENU_RENAME := 1002
 const MENU_AUTOSTART := 1003
 const MENU_CLIPBOARD := 1004
+const MENU_NEW_CHAT := 1005
+const MENU_RECENT := 2500 ## + index into _recent
+const CHATS_PATH := "user://chats.json"
 ## Menu name -> pet script. The first is the default.
 ## Add a pet: subclass Pet (see scripts/pet.gd) and list it here.
 const PETS := {"Slime": "res://scripts/slime.gd"}
@@ -85,6 +88,8 @@ var _chase_time := 0.0 ## > 0 while chasing the pointer
 var _chase_cool := 10.0 ## seconds before it'll chase again
 var _last_mouse := Vector2i.ZERO
 var _mouse_speed := 0.0 ## px/s, smoothed
+var _chat_id := ""
+var _recent: Array = [] ## saved chats you can go back to, newest first
 var _model_caps: Array = [] ## what the current model can do ("vision", "tools"…)
 var fake_pointer = null ## tests: a screen position to use instead of the real pointer
 var _last_passthrough := PackedVector2Array()
@@ -133,6 +138,7 @@ func _ready() -> void:
 	_apply_sizes(true)
 	model = _load_setting("model", "")
 	panel.set_model(model)
+	_load_chats()
 	if not _args.has("demo"):
 		ollama.list_models()
 
@@ -702,6 +708,8 @@ func _ask(shown: String, message: Dictionary) -> void:
 		panel.show_error("No model yet. Pull one with `ollama pull qwen2.5:3b`, then right-click me.")
 		ollama.list_models()
 		return
+	if shown != message.content:
+		message.shown = shown
 	history.append(message)
 	history.append({"role": "assistant", "content": ""})
 	_reply_open = true
@@ -725,6 +733,7 @@ func _on_finished() -> void:
 		history.resize(history.size() - 2)
 	elif not panel.visible:
 		say("I answered you, click me to read it.", 4.0)
+	_save_chats()
 
 
 func _on_failed(message: String) -> void:
@@ -733,6 +742,72 @@ func _on_failed(message: String) -> void:
 	buddy.mood = Pet.Mood.IDLE
 	if history.size() >= 2 and history[-1].role == "assistant":
 		history.resize(history.size() - 2)
+
+
+# --- saved chats ------------------------------------------------------------
+
+func _new_chat_id() -> String:
+	return "%d-%d" % [Time.get_unix_time_from_system(), randi() % 100000]
+
+
+## Saved chats aren't touched by screenshots and demos.
+func _chats_enabled() -> bool:
+	return not _args.has("shot") and not _args.has("demo")
+
+
+func _current_chat() -> Dictionary:
+	if _chat_id.is_empty():
+		_chat_id = _new_chat_id()
+	return ChatStore.make(_chat_id, _pet_kind, history, Time.get_datetime_string_from_system())
+
+
+func _save_chats() -> void:
+	if not _chats_enabled():
+		return
+	var f := FileAccess.open(CHATS_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"current": _current_chat(), "recent": _recent}, "\t"))
+
+
+func _load_chats() -> void:
+	if not _chats_enabled():
+		return
+	var data := ChatStore.parse(FileAccess.get_file_as_string(CHATS_PATH))
+	_recent = data.recent
+	var cur: Dictionary = data.current
+	if not cur.is_empty() and cur.get("pet", _pet_kind) == _pet_kind:
+		_restore_chat(cur)
+	elif not cur.is_empty():
+		_recent = ChatStore.remember(_recent, cur) # a chat with another pet
+
+
+## Files the chat you're in under Recent chats.
+func _archive_current() -> void:
+	if not history.is_empty():
+		_recent = ChatStore.remember(_recent, _current_chat())
+
+
+func _new_chat() -> void:
+	ollama.cancel()
+	_reply_open = false
+	_archive_current()
+	history.clear()
+	panel.clear()
+	_chat_id = _new_chat_id()
+	_save_chats()
+
+
+func _restore_chat(chat: Dictionary) -> void:
+	ollama.cancel()
+	_reply_open = false
+	_chat_id = chat.get("id", _new_chat_id())
+	history = (chat.get("messages", []) as Array).duplicate(true)
+	panel.clear()
+	for m: Dictionary in history:
+		if m.role == "user":
+			panel.add_user(m.get("shown", m.content))
+		else:
+			panel.add_reply(m.content)
 
 
 func _system_prompt() -> String:
@@ -842,7 +917,7 @@ func _build_menu() -> void:
 	add_child(menu)
 	menu.id_pressed.connect(_on_menu)
 	menu.popup_hide.connect(_update_passthrough.call_deferred)
-	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size"]:
+	for title in ["Model", "Pet", "Colour", "Personality", "Pet size", "Text size", "Recent chats"]:
 		var sub := PopupMenu.new()
 		sub.id_pressed.connect(_on_menu)
 		menu.add_child(sub)
@@ -894,7 +969,15 @@ func _rebuild_menu() -> void:
 	menu.add_check_item("Start on login", MENU_AUTOSTART)
 	menu.set_item_checked(menu.get_item_index(MENU_AUTOSTART), FileAccess.file_exists(_autostart_path()))
 	menu.add_separator()
-	menu.add_item("Clear chat", MENU_CLEAR)
+	menu.add_item("New chat", MENU_NEW_CHAT)
+	if not _recent.is_empty():
+		var recent: PopupMenu = _submenus["Recent chats"]
+		recent.clear()
+		for i in _recent.size():
+			var c: Dictionary = _recent[i]
+			recent.add_item("%s · %s" % [c.get("title", "Chat"), ChatStore.short_date(c.get("updated", ""))], MENU_RECENT + i)
+		menu.add_submenu_node_item("Recent chats", recent)
+	menu.add_item("Forget this chat", MENU_CLEAR)
 	menu.add_item("Quit Desktop Pet", MENU_QUIT)
 
 
@@ -928,6 +1011,11 @@ func _on_menu(id: int) -> void:
 			_reply_open = false
 			history.clear()
 			panel.clear()
+			_chat_id = _new_chat_id()
+			_save_chats()
+		MENU_NEW_CHAT:
+			_new_chat()
+			open_chat()
 		999:
 			ollama.list_models()
 		_ when id >= MENU_TEXT and id < MENU_TEXT + SIZE_NAMES.size():
@@ -940,16 +1028,20 @@ func _on_menu(id: int) -> void:
 			_make_pet()
 			_apply_sizes()
 			buddy.flash(Pet.Mood.HAPPY, 1.5)
-			# A new pet is a new character: start its chat fresh.
-			ollama.cancel()
-			_reply_open = false
-			history.clear()
-			panel.clear()
+			# A new pet is a new character: start its chat fresh (the old one is kept).
+			_new_chat()
 			say(Personality.hello(_personality, buddy.pet_name), 2.5)
 		_ when id >= MENU_COLOR and id < MENU_COLOR + buddy.colors().size():
 			buddy.color = buddy.colors()[id - MENU_COLOR]
 			_save_setting(_pet_kind.to_lower() + "_color", buddy.color)
 			buddy.flash(Pet.Mood.HAPPY, 1.2)
+		_ when id >= MENU_RECENT and id < MENU_RECENT + _recent.size():
+			var chat: Dictionary = _recent[id - MENU_RECENT]
+			_recent.remove_at(id - MENU_RECENT)
+			_archive_current()
+			_restore_chat(chat)
+			_save_chats()
+			open_chat()
 		_ when id >= MENU_PERSONALITY and id < MENU_PERSONALITY + Personality.NAMES.size():
 			_personality = Personality.NAMES[id - MENU_PERSONALITY]
 			_save_setting(_pet_kind.to_lower() + "_personality", _personality)

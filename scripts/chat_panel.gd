@@ -159,6 +159,14 @@ func add_user(text: String) -> void:
 	_render()
 
 
+## Adds a finished reply (for restoring a saved chat).
+func add_reply(text: String) -> void:
+	_commit_live()
+	if not text.strip_edges().is_empty():
+		_transcript += Markup.reply(text.strip_edges()) + "\n\n"
+	_render()
+
+
 func start_reply() -> void:
 	_commit_live()
 	_thinking = true

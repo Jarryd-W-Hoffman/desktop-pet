@@ -24,6 +24,7 @@ func _init() -> void:
 	test_chase()
 	test_attachment()
 	test_markup()
+	test_chat_store()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -290,6 +291,31 @@ func test_markup() -> void:
 	check(Markup.reply("Streaming ```\nprint(1") == "Streaming " + code % "print(1", "an unclosed fence runs to the end")
 	check(Markup.reply("a lone ` tick") == "a lone ` tick", "a lone backtick stays")
 	check(Markup.reply("2 ** 3 is 8") == "2 ** 3 is 8", "lone stars stay")
+
+
+func test_chat_store() -> void:
+	var hist := [
+		{"role": "user", "content": "Here's a file…long…", "shown": "File: notes.txt · Summarise it."},
+		{"role": "assistant", "content": "It's about a standup."},
+		{"role": "user", "content": "What's this?", "images": ["AAAA"]},
+	]
+	var saved := ChatStore.saveable(hist)
+	check(saved[0].shown == "File: notes.txt · Summarise it." and saved[0].content.begins_with("Here's a file"), "shown and real text both saved")
+	check(not saved[2].has("images") and saved[2].shown.contains("picture not saved"), "pictures aren't saved")
+	check(ChatStore.title(hist) == "File: notes.txt · Summarise it.", "title from what you first saw")
+	check(ChatStore.title([]) == "New chat", "empty chat title")
+	var recent: Array = []
+	for i in 12:
+		recent = ChatStore.remember(recent, ChatStore.make(str(i), "Slime", [{"role": "user", "content": "q%d" % i}], "2026-12-02T10:00:00"))
+	check(recent.size() == ChatStore.MAX_RECENT and recent[0].id == "11", "newest first, at most ten")
+	recent = ChatStore.remember(recent, ChatStore.make("5", "Slime", [{"role": "user", "content": "again"}], "2026-12-02T11:00:00"))
+	check(recent[0].id == "5" and recent.filter(func(c: Dictionary) -> bool: return c.id == "5").size() == 1, "reopened chat moves to the front, once")
+	check(ChatStore.remember([], ChatStore.make("x", "Slime", [], "")).is_empty(), "empty chats aren't kept")
+	check(ChatStore.parse("not json").current.is_empty() and ChatStore.parse("").recent.is_empty(), "broken or missing file is fine")
+	check(ChatStore.parse('{"recent": [1, {"messages": []}]}').recent.size() == 1, "junk entries skipped")
+	check(ChatStore.short_date("2026-12-02T15:04:05") == "2 Dec", "short date")
+	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "real", "shown": "short"}], "sys"))
+	check(not body.messages[1].has("shown") and body.messages[1].content == "real", "the model gets the real text, not the bubble's")
 
 
 func test_conversation() -> void:

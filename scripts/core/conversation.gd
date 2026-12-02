@@ -30,7 +30,10 @@ static func trim(history: Array, limit: int = MAX_TURNS) -> Array:
 
 static func body(model: String, history: Array, system: String) -> String:
 	var messages: Array = [{"role": "system", "content": system}]
-	messages.append_array(trim(history))
+	for m: Dictionary in trim(history):
+		var sent := m.duplicate()
+		sent.erase("shown") # the bubble's short version; the model gets the real thing
+		messages.append(sent)
 	return JSON.stringify({
 		"model": model,
 		"messages": messages,
