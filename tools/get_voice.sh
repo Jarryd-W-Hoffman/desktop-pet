@@ -39,9 +39,30 @@ fetch() { # url dest: skipped if dest is already there, so reruns pick up where 
 		return
 	fi
 	echo "  downloading $(basename "$2")…"
-	local progress=(-sS)
-	[[ -t 2 ]] && progress=(--progress-bar)
-	curl -fL "${progress[@]}" -o "$2.part" "$1" && mv "$2.part" "$2"
+	if [[ -t 2 ]]; then
+		curl -fL --progress-bar -o "$2.part" "$1"
+	else # not a terminal (e.g. run from another program): a line every few seconds instead
+		curl -fsSL -o "$2.part" "$1" &
+		local pid=$!
+		while kill -0 "$pid" 2>/dev/null; do
+			sleep 4
+			[[ -f "$2.part" ]] && echo "    $(( $(stat -c %s "$2.part") / 1048576 )) MB"
+		done
+		wait "$pid"
+	fi
+	mv "$2.part" "$2"
+}
+
+# Runs a long, quiet command, saying it's still going every 20 s.
+busy() { # label command...
+	local label="$1"; shift
+	"$@" &
+	local pid=$! start=$SECONDS
+	while kill -0 "$pid" 2>/dev/null; do
+		sleep 2
+		(( (SECONDS - start) % 20 < 2 && SECONDS - start >= 20 )) && echo "    still $label ($(( SECONDS - start )) s)" >&2
+	done
+	wait "$pid"
 }
 
 if [[ $PIPER == 1 ]]; then
@@ -71,11 +92,12 @@ if [[ $WHISPER == 1 ]]; then
 			tar -C "$WORK" -xzf "$WORK/cmake.tar.gz"
 			CMAKE="$WORK/cmake-$CMAKE_VERSION-linux-x86_64/bin/cmake"
 		fi
+		echo "  fetching the whisper.cpp source…"
 		git clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp "$WORK/whisper.cpp"
 		echo "  building (a few minutes)…"
 		"$CMAKE" -S "$WORK/whisper.cpp" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
 			-DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_SDL2=OFF >"$WORK/cmake.log"
-		"$CMAKE" --build "$WORK/build" -j "$(nproc)" --target whisper-cli >>"$WORK/cmake.log" \
+		busy building "$CMAKE" --build "$WORK/build" -j "$(nproc)" --target whisper-cli >>"$WORK/cmake.log" \
 			|| { tail -20 "$WORK/cmake.log" >&2; exit 1; }
 		install -m 755 "$WORK/build/bin/whisper-cli" "$DIR/whisper-cli"
 	fi
