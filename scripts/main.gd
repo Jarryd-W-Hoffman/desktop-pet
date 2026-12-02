@@ -110,7 +110,8 @@ var _alarm_hop := 0.0
 var _chat_id := ""
 var _recent: Array = [] ## saved chats you can go back to, newest first
 var _model_caps: Array = [] ## what the current model can do ("vision", "tools"…)
-var fake_pointer = null ## tests: a screen position to use instead of the real pointer
+var fake_pointer = null
+var fake_screens = null ## tests: an Array of Rect2i usable areas to use instead of the real screens ## tests: a screen position to use instead of the real pointer
 var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
 var _pet_size := 1
@@ -355,10 +356,31 @@ func _body_rect() -> Rect2:
 	return r
 
 
+## Every screen's usable area (without panels and docks).
+func _screens() -> Array:
+	if fake_screens != null:
+		return fake_screens
+	var out: Array = []
+	for i in DisplayServer.get_screen_count():
+		out.append(DisplayServer.screen_get_usable_rect(i))
+	return out
+
+
+## Makes the screen under `point` (desktop px) the one whose floor the pet stands on.
+func _use_screen_at(point: Vector2) -> void:
+	var screens := _screens()
+	var i := Screens.at(screens, point)
+	if i >= 0:
+		_usable = screens[i]
+
+
 func _place_on_floor(center: bool) -> void:
 	var win := get_window()
-	var screen := DisplayServer.window_get_current_screen()
-	_usable = DisplayServer.screen_get_usable_rect(screen)
+	if center or _feet == Vector2.ZERO:
+		var screen := DisplayServer.window_get_current_screen()
+		_usable = DisplayServer.screen_get_usable_rect(screen) if fake_screens == null else fake_screens[0]
+	else:
+		_use_screen_at(_feet)
 	if center:
 		_place_pet(_usable.end.x - win.size.x - 80, _ground_y())
 	_wx = win.position.x
@@ -433,6 +455,7 @@ func _process(delta: float) -> void:
 	if _dragging:
 		var before := _feet
 		var moved := Vector2(mouse - _press_mouse)
+		_use_screen_at(Vector2(mouse)) # dragged onto another screen: its floor and edges
 		_place_pet(_press_window.x + int(moved.x), _press_feet.y + moved.y)
 		buddy.drag_moved(_feet - before)
 		return
@@ -484,6 +507,10 @@ func _process(delta: float) -> void:
 			buddy.facing = signf(dx)
 			buddy.mood = Pet.Mood.WALK
 			_wx += signf(dx) * minf(WALK_SPEED * delta, absf(dx))
+			var feet_x := _wx + win.size.x * 0.5
+			if not Rect2(_usable).has_point(Vector2(feet_x, _usable.end.y - 1)):
+				_cross_screens(feet_x) # walked over the edge onto the next screen
+				return
 			_place_pet(int(_wx), _ground_y())
 		return
 
@@ -492,7 +519,13 @@ func _process(delta: float) -> void:
 	_wander_timer -= delta
 	if _wander_timer <= 0.0:
 		_wander_timer = randf_range(6.0, 16.0)
-		if randf() < 0.6:
+		var dir := -1 if randf() < 0.5 else 1
+		var next := Screens.beside(_screens(), Screens.at(_screens(), _feet), dir)
+		if next >= 0 and randf() < 0.2:
+			# Off to visit the screen next door.
+			var r: Rect2i = _screens()[next]
+			_target_x = (r.position.x + 150.0 if dir > 0 else r.end.x - 150.0 - win.size.x)
+		elif randf() < 0.6:
 			var span := 500.0
 			var lo := maxf(_usable.position.x, _wx - span)
 			var hi := minf(_usable.end.x - win.size.x, _wx + span)
@@ -552,6 +585,24 @@ func _input(event: InputEvent) -> void:
 		elif panel.visible:
 			close_chat()
 			get_viewport().set_input_as_handled()
+
+
+## Its feet have walked past the edge of the screen: carry on onto the next one, falling
+## if its floor is lower, hopping up if it's higher.
+func _cross_screens(feet_x: float) -> void:
+	var old_floor := _ground_y()
+	_use_screen_at(Vector2(feet_x, _feet.y))
+	var new_floor := _ground_y()
+	if new_floor > old_floor + 1.0:
+		_place_pet(int(_wx), _feet.y)
+		_target_x = -1.0
+		_fall_v = 0.0
+		_falling = true
+		buddy.mood = Pet.Mood.FALL
+	else:
+		if new_floor < old_floor - 1.0:
+			buddy.bounce()
+		_place_pet(int(_wx), new_floor)
 
 
 ## Hops after the pointer; pounces if it catches it, gives up if it can't.

@@ -27,6 +27,7 @@ func _init() -> void:
 	test_chat_store()
 	test_reminders()
 	test_palette()
+	test_screens()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -384,6 +385,16 @@ func test_palette() -> void:
 		var p := Palette.from_color(Color(hex))
 		check(p.light.get_luminance() > p.base.get_luminance() and p.base.get_luminance() > p.deep.get_luminance(), "#%s shades light to deep" % hex)
 	check(Palette.from_color(Color("ff77aa")).blush != Palette.from_color(Color("77aaff")).blush, "pink jelly gets deeper blush")
+
+
+func test_screens() -> void:
+	# A laptop with a taller monitor to its right, and one above it that doesn't touch the side.
+	var screens := [Rect2i(0, 300, 1920, 1050), Rect2i(1920, 0, 2560, 1400), Rect2i(0, -1080, 1920, 1080)]
+	check(Screens.at(screens, Vector2(100, 900)) == 0 and Screens.at(screens, Vector2(3000, 500)) == 1, "the screen under a point")
+	check(Screens.at(screens, Vector2(5000, 500)) == 1, "off every screen: the nearest")
+	check(Screens.at([], Vector2.ZERO) == -1, "no screens")
+	check(Screens.beside(screens, 0, 1) == 1 and Screens.beside(screens, 1, -1) == 0, "side by side")
+	check(Screens.beside(screens, 0, -1) == -1 and Screens.beside(screens, 2, 1) == -1, "nothing beside")
 
 
 func test_conversation() -> void:
