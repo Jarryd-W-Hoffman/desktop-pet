@@ -42,7 +42,7 @@ Logic that doesn't need a window lives in small static classes in `scripts/core/
 | [`scripts/pet.gd`](../../scripts/pet.gd) | ~260 | what every pet shares: moods, springs, hearts, z's, shadow |
 | [`scripts/chat_panel.gd`](../../scripts/chat_panel.gd) | ~230 | the speech bubble |
 | [`scripts/ollama.gd`](../../scripts/ollama.gd) | ~140 | the streaming client |
-| [`scripts/core/`](../../scripts/core) | ~150 | `Ndjson`, `Models`, `Passthrough`, `Conversation` |
+| [`scripts/core/`](../../scripts/core) | ~160 | `Ndjson`, `Models`, `Passthrough`, `Conversation`, `PetName` |
 
 ## Tests
 
@@ -51,13 +51,15 @@ godot --headless --path . -s tests/run_tests.gd
 ```
 
 ```text
-221 checks, 0 failed
+255 checks, 0 failed
 ```
 
 | Test | Checks |
 | --- | --- |
 | `test_scripts_compile` | every script loads and compiles |
 | `test_pets` | every pet builds, has a name, poses in bounds in every mood, size and direction, drags, squishes and settles (see [Making a pet](08-making-a-pet.md#tests)) |
+| `test_customise` | every colour of every pet is its own palette, shades light to deep, and is named in the description; an unknown colour falls back; a renamed pet introduces itself by its new name |
+| `test_pet_name` | names are trimmed, squashed, cut to 24 characters, and blank means the default |
 | `test_ndjson` | whole lines, lines split across chunks, a multibyte character split in two, broken lines and non-objects skipped, the last line without a newline |
 | `test_models` | embedding models left out, saved model kept, smallest local chosen, cloud as a last resort |
 | `test_conversation` | trimming never starts on an answer, the request body, `OLLAMA_HOST` forms, the system prompt names the pet |
@@ -100,6 +102,8 @@ godot --path . -- --mood=fall --pet-size=2
 | `--wireframe` | draws the outline points and shading triangles |
 | `--show-hitbox` | draws the window edge, the click box, the passthrough shape and the feet |
 | `--menu` | opens the right-click menu |
+| `--rename` | opens the rename box |
+| `--color=<name>` · `--name=<name>` | a colour or name for this run only |
 | `--facing=left` | faces left |
 | `--no-wander` | stays put |
 | `--pet=<name>` · `--pet-size=0..2` · `--text-size=0..2` | for this run only |
@@ -137,7 +141,7 @@ Using the same crop for every frame keeps the floor in the same place, so you ca
 | `moods` | `moods.png` |
 | `drop`, `squish`, `press` | timelines |
 | `drag` | `drag.png`, `drag-wobble.png` |
-| `sizes`, `menu`, `wireframe`, `hitbox` | one each |
+| `sizes`, `colours`, `rename`, `menu`, `wireframe`, `hitbox` | one each |
 
 ## Conventions
 

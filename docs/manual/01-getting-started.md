@@ -73,7 +73,7 @@ OLLAMA_HOST=http://my-box.lan:11434 godot --path .
 1. Mochi appears at the bottom right of your screen, waves, and says hello.
 2. It asks Ollama which models are installed and picks the **smallest** local one.
 3. **Click** Mochi to open the chat bubble, type a question and press <kbd>Enter</kbd>.
-4. **Right-click** Mochi for the menu: a different model, bigger or smaller sizes, clearing the chat, quitting.
+4. **Right-click** Mochi for the menu: a different model, its colour and name, bigger or smaller sizes, clearing the chat, quitting.
 5. Leave it alone and it'll wander about, and after two minutes it falls asleep.
 
 ## Wayland

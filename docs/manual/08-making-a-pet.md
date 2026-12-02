@@ -54,6 +54,7 @@ classDiagram
 | **The shadow** | an ellipse of `_shadow_radius()`, hidden while held or falling |
 | **Three layers** | `_shadow`, `_body` (yours) and `_fx`, in that order |
 | **A clock** | `_t`, seconds since the pet was made |
+| **Colour and name** | `color` (checked against `colors()`, falls back to the first), `default_name`; Main adds them to the menu, saves them per kind of pet, and renames `pet_name` |
 
 Main calls the public methods; your pet only reads the results.
 
@@ -61,13 +62,15 @@ Main calls the public methods; your pet only reads the results.
 
 | Method | Return | What it's for |
 | --- | --- | --- |
-| `_init()` | | **call `super()` first**, then set `pet_name` and `description` and connect `_body.draw` |
+| `_init()` | | **call `super()` first**, then set `default_name` and `pet_name`, set `color` (or `description` if it has one look), and connect `_body.draw` |
 | `local_bounds()` | `Rect2` | everything the pet can ever cover, in any mood, squish or stretch. The window is sized from it |
 | `click_rect()` | `Rect2` | the body at rest: what catches clicks, and what the bubble sits on |
 | `_pose(m)` | | set this frame's shape from the mood, `_squish`, `_blink`… then `_body.queue_redraw()` |
 | `_head_pos()` | `Vector2` | where hearts and z's start |
 | `_shadow_radius()` | `float` | the shadow's size (optional) |
 | `_rescale()` | | react to `pet_scale` changing (optional) |
+| `colors()` | `PackedStringArray` | the colours it comes in, by name; the first is the default. Return none for a pet with one look |
+| `_apply_color()` | | called when `color` changes: set your palette, and the `description` if it mentions the colour |
 
 The pet's origin, (0, 0), is the **ground point under its feet**. Up is negative y.
 
@@ -79,11 +82,22 @@ The pet's origin, (0, 0), is the **ground point under its feet**. Up is negative
    class_name Bun
    extends Pet
 
+   var _crust: Color
+
    func _init() -> void:
        super() # Pet._init builds the layers; GDScript doesn't call it for you
-       pet_name = "Bun"
-       description = "a round, sleepy bread roll with a dusting of flour."
+       default_name = "Bun"
+       pet_name = default_name
+       color = "Golden" # calls _apply_color(), which sets the description
        _body.draw.connect(_draw_bun)
+
+   func colors() -> PackedStringArray:
+       return PackedStringArray(["Golden", "Burnt"])
+
+   func _apply_color() -> void:
+       _crust = Color("e8b464") if color == "Golden" else Color("8a5a2b")
+       description = "a round, sleepy, %s bread roll with a dusting of flour." % color.to_lower()
+       _body.queue_redraw()
 
    func local_bounds() -> Rect2:
        var k := pet_scale
