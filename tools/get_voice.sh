@@ -93,10 +93,13 @@ if [[ $WHISPER == 1 ]]; then
 			CMAKE="$WORK/cmake-$CMAKE_VERSION-linux-x86_64/bin/cmake"
 		fi
 		echo "  fetching the whisper.cpp source…"
-		git clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp "$WORK/whisper.cpp"
+		git -c advice.detachedHead=false clone -q --depth 1 --branch "$WHISPER_TAG" \
+			https://github.com/ggml-org/whisper.cpp "$WORK/whisper.cpp" 2>"$WORK/git.log" \
+			|| { cat "$WORK/git.log" >&2; exit 1; }
 		echo "  building (a few minutes)…"
 		"$CMAKE" -S "$WORK/whisper.cpp" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-			-DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_SDL2=OFF >"$WORK/cmake.log"
+			-DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_SDL2=OFF >"$WORK/cmake.log" 2>&1 \
+			|| { tail -20 "$WORK/cmake.log" >&2; exit 1; }
 		busy building "$CMAKE" --build "$WORK/build" -j "$(nproc)" --target whisper-cli >>"$WORK/cmake.log" \
 			|| { tail -20 "$WORK/cmake.log" >&2; exit 1; }
 		install -m 755 "$WORK/build/bin/whisper-cli" "$DIR/whisper-cli"
@@ -109,7 +112,7 @@ fi
 # Round trip: Piper says something, whisper.cpp writes down what it heard.
 if [[ -x "$DIR/piper/piper" && -x "$DIR/whisper-cli" && -f "$DIR/voice.onnx" && -f "$DIR/whisper.bin" ]]; then
 	echo "Checking: Piper speaks, whisper.cpp listens…"
-	echo "Hello, I am your desktop pet." | "$DIR/piper/piper" --model "$DIR/voice.onnx" --output_file "$WORK/said.wav" 2>/dev/null
+	echo "Hello, I am your desktop pet." | "$DIR/piper/piper" --model "$DIR/voice.onnx" --output_file "$WORK/said.wav" >/dev/null 2>&1
 	# Piper speaks at 22 kHz and whisper.cpp wants 16 kHz (the app records at 16 kHz), so resample.
 	python3 -I - "$WORK/said.wav" "$WORK/said16.wav" <<'PY'
 import array, sys, wave
@@ -120,7 +123,7 @@ out = array.array("h", (data[min(len(data) - 1, int(i * rate / 16000))] for i in
 with wave.open(sys.argv[2], "wb") as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(out.tobytes())
 PY
-	HEARD="$("$DIR/whisper-cli" -m "$DIR/whisper.bin" -f "$WORK/said16.wav" -nt -np -l en 2>/dev/null | xargs || true)"
+	HEARD="$("$DIR/whisper-cli" -m "$DIR/whisper.bin" -f "$WORK/said16.wav" -nt -np -l en 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' || true)"
 	echo "  said:  Hello, I am your desktop pet."
 	echo "  heard: ${HEARD:-(nothing)}"
 fi
