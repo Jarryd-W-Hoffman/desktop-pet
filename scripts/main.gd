@@ -80,6 +80,11 @@ var _strokes := Strokes.new()
 var _click_wait := 0.0 ## > 0: a click is waiting to see if a second one follows
 var _giggle_quiet := 0.0 ## seconds until it says "that tickles" again
 var _yawn_timer := 30.0
+var _chase_time := 0.0 ## > 0 while chasing the pointer
+var _chase_cool := 10.0 ## seconds before it'll chase again
+var _last_mouse := Vector2i.ZERO
+var _mouse_speed := 0.0 ## px/s, smoothed
+var fake_pointer = null ## tests: a screen position to use instead of the real pointer
 var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
 var _pet_size := 1
@@ -345,13 +350,18 @@ func _process(delta: float) -> void:
 	# window and stretches the jelly, which needs to be smooth.
 	Engine.max_fps = 60 if _pressed or _falling else 30
 	var win := get_window()
-	var mouse := DisplayServer.mouse_get_position()
+	var mouse: Vector2i = DisplayServer.mouse_get_position() if fake_pointer == null else fake_pointer
 	buddy.look_at_point = Vector2(mouse - win.position) - buddy.position
 	if _click_wait > 0.0:
 		_click_wait -= delta
 		if _click_wait <= 0.0:
 			_on_click()
 	_update_petting(delta, Vector2(mouse - win.position))
+	if delta > 0.0:
+		var v := Vector2(mouse - _last_mouse).length() / delta
+		_mouse_speed = lerpf(_mouse_speed, v, minf(1.0, delta * 12.0))
+	_last_mouse = mouse
+	_chase_cool = maxf(0.0, _chase_cool - delta)
 
 	if _note_timer > 0.0:
 		_note_timer -= delta
@@ -394,6 +404,15 @@ func _process(delta: float) -> void:
 	if _idle_time > DayTime.sleep_after(_hour()) and _target_x < 0.0:
 		buddy.mood = Pet.Mood.SLEEP
 		return
+
+	if _chase_time > 0.0:
+		_chase(delta, mouse)
+		return
+	var pointer_dx := float(mouse.x) - _feet.x
+	if _chase_cool <= 0.0 and not _args.has("no-wander") and not _body_rect().has_point(Vector2(mouse - win.position)) \
+			and Chase.tempting(pointer_dx, _ground_y() - mouse.y, _mouse_speed) and randf() < Chase.CHANCE * delta:
+		_chase_time = Chase.GIVE_UP
+		_target_x = -1.0
 
 	if _target_x >= 0.0:
 		var dx := _target_x - _wx
@@ -465,6 +484,33 @@ func _input(event: InputEvent) -> void:
 		elif panel.visible:
 			close_chat()
 			get_viewport().set_input_as_handled()
+
+
+## Hops after the pointer; pounces if it catches it, gives up if it can't.
+func _chase(delta: float, mouse: Vector2i) -> void:
+	_chase_time -= delta
+	var win := get_window()
+	var dx := float(mouse.x) - _feet.x
+	if absf(dx) < Chase.CATCH * buddy.pet_scale:
+		_end_chase()
+		buddy.bounce()
+		buddy.flash(Pet.Mood.HAPPY, 1.2)
+		return
+	if _chase_time <= 0.0:
+		_end_chase()
+		buddy.facing = -signf(dx) # bored: turns its back on it
+		return
+	buddy.facing = signf(dx)
+	buddy.mood = Pet.Mood.WALK
+	_wx = clampf(_wx + signf(dx) * minf(Chase.SPEED * delta, absf(dx)), _usable.position.x, _usable.end.x - win.size.x)
+	_place_pet(int(_wx), _ground_y())
+
+
+func _end_chase() -> void:
+	_chase_time = 0.0
+	_chase_cool = randf_range(25.0, 50.0)
+	buddy.mood = Pet.Mood.IDLE
+	_idle_time = 0.0
 
 
 func _on_double_click() -> void:

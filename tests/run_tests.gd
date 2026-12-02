@@ -21,6 +21,7 @@ func _init() -> void:
 	test_strokes()
 	test_personality()
 	test_day_time()
+	test_chase()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -248,6 +249,15 @@ func test_day_time() -> void:
 	var d := DayTime.describe({"year": 2026, "month": 12, "day": 2, "weekday": 3, "hour": 21, "minute": 4})
 	check(d == "It's Wednesday 2 December 2026, 9:04 pm (evening).", "describes the time: " + d)
 	check(DayTime.describe({"year": 2026, "month": 1, "day": 1, "weekday": 4, "hour": 0, "minute": 30}).contains("12:30 am (night)"), "midnight is 12 am")
+
+
+func test_chase() -> void:
+	check(Chase.tempting(200.0, 100.0, 900.0), "a fast pointer nearby and low is tempting")
+	check(not Chase.tempting(200.0, 100.0, 200.0), "a slow pointer isn't")
+	check(not Chase.tempting(900.0, 100.0, 900.0), "a far-off pointer isn't")
+	check(not Chase.tempting(200.0, 800.0, 900.0), "a pointer high up the screen isn't")
+	check(not Chase.tempting(200.0, -10.0, 900.0), "a pointer below the floor (on the panel) isn't")
+	check(Chase.SPEED > 70.0, "chasing is faster than walking")
 
 
 func test_conversation() -> void:
