@@ -4,7 +4,11 @@ extends Node
 ## /api/chat token by token through `token`, then `finished` or `failed`.
 
 signal models_listed(tags: Array)
+## What a model can do (from /api/show): "completion", "vision", "tools"…
+signal capabilities_listed(model: String, capabilities: Array)
 signal token(text: String)
+## The model wants to call tools: [{"function": {"name", "arguments"}}].
+signal tool_calls(calls: Array)
 signal finished
 signal failed(message: String)
 
@@ -17,6 +21,8 @@ var _pending_body := ""
 var _buffer := PackedByteArray()
 var _sent := false
 var _tags_request: HTTPRequest
+var _show_request: HTTPRequest
+var _show_model := ""
 
 
 func _init() -> void:
@@ -44,6 +50,26 @@ func list_models() -> void:
 	_tags_request.request(base_url() + "/api/tags")
 
 
+func show_capabilities(model: String) -> void:
+	if _show_request == null:
+		_show_request = HTTPRequest.new()
+		_show_request.timeout = 5.0
+		add_child(_show_request)
+		_show_request.request_completed.connect(_on_show)
+	_show_request.cancel_request()
+	_show_model = model
+	_show_request.request(base_url() + "/api/show", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"model": model}))
+
+
+func _on_show(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var caps: Array = []
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if parsed is Dictionary:
+			caps = parsed.get("capabilities", [])
+	capabilities_listed.emit(_show_model, caps)
+
+
 func _on_tags(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		models_listed.emit([])
@@ -52,10 +78,10 @@ func _on_tags(result: int, code: int, _headers: PackedStringArray, body: PackedB
 	models_listed.emit(parsed.get("models", []) if parsed is Dictionary else [])
 
 
-func chat(model: String, history: Array, system: String) -> void:
+func chat(model: String, history: Array, system: String, tools: Array = []) -> void:
 	cancel()
 	_client = HTTPClient.new()
-	_pending_body = Conversation.body(model, history, system)
+	_pending_body = Conversation.body(model, history, system, tools)
 	_buffer = PackedByteArray()
 	_sent = false
 	var err := _client.connect_to_host(host, port, TLSOptions.client() if tls else null)
@@ -105,9 +131,12 @@ func _handle(objects: Array) -> void:
 		if obj.has("error"):
 			_fail(str(obj.error))
 			return
-		var piece: String = obj.get("message", {}).get("content", "")
+		var msg: Dictionary = obj.get("message", {})
+		var piece: String = msg.get("content", "")
 		if not piece.is_empty():
 			token.emit(piece)
+		if msg.get("tool_calls") is Array and not msg.tool_calls.is_empty():
+			tool_calls.emit(msg.tool_calls)
 		if obj.get("done", false):
 			_complete()
 			return

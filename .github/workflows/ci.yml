@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags, for the version in the package name
+      - name: Cache Godot and export templates
+        id: godot-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-linux-templates
+      - name: Install Godot and the Linux export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -sSLo godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" && unzip -q godot.zip && rm godot.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          curl -sSLo tpz.zip "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          # Only the Linux templates: the full set is over a gigabyte.
+          unzip -q -j tpz.zip "templates/linux_*x86_64*" "templates/version.txt" -d "$dest" && rm tpz.zip
+          ls "$dest"
+      - name: Import project
+        run: ~/godot/godot --headless --path . --import
+      - name: Run tests
+        run: ~/godot/godot --headless --path . -s tests/run_tests.gd # exits 1 if any check fails
+      - name: Package
+        run: GODOT=~/godot/godot tools/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-pet-linux-x86_64
+          path: dist/*.tar.gz
+          if-no-files-found: error

@@ -71,8 +71,25 @@ The **room below the feet** is there so Mochi can stretch downward when you drag
 The **floor** is 6 px above the bottom of the *usable* screen area, which leaves out panels, docks and taskbars:
 
 ```text
-floor = DisplayServer.screen_get_usable_rect().end.y − 6
+floor = the usable area of Mochi's screen, end.y − 6
+        (or the top edge of the window it's sitting on, − 6)
 ```
+
+## More than one screen
+
+Desktop Pet asks for every screen's usable area (`DisplayServer.screen_get_usable_rect(i)`) and keeps track of which one Mochi is on. Dragging uses the screen under the pointer, and walking off one screen's edge carries on onto the screen beside it, falling or hopping if the floors are at different heights. See [Moving between screens](10-playing.md#moving-between-screens).
+
+## Other windows
+
+To [sit on windows](10-playing.md#sitting-on-windows), Desktop Pet needs to know where they are, which Godot can't tell it. `WindowSpy` asks X11 with `xprop` and `xwininfo`, on a background thread so a slow answer never makes Mochi stutter, and `XWin` (in `scripts/core/xwin.gd`) turns their output into rectangles:
+
+```text
+visible rect = client area
+             + the window manager's frame (_NET_FRAME_EXTENTS: title bar, borders)
+             − GTK's invisible shadow margins (_GTK_FRAME_EXTENTS)
+```
+
+Without that last step, Mochi would float above GTK apps by the width of their drop shadow (50 px on a scaled screen). On Wayland, only XWayland windows show up.
 
 ## Wayland
 
@@ -101,7 +118,7 @@ Opening the chat gives Desktop Pet the keyboard, so you can type straight away. 
 
 - **Black box instead of Mochi?** No compositor is running.
 - **Can't click something near Mochi?** Run with `--show-hitbox` to see exactly what catches the mouse.
-- **Mochi on the wrong screen?** It starts on the screen Godot opens on, at the bottom right.
+- **Mochi on the wrong screen?** It starts on the screen Godot opens on, at the bottom right. Drag it to the one you want.
 
 ## See also
 

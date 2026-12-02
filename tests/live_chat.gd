@@ -17,7 +17,7 @@ func _init() -> void:
 			quit(1)
 			return
 		var pet := Slime.new()
-		var system := Conversation.system_prompt(pet.pet_name, pet.description)
+		var system := Conversation.system_prompt(pet.pet_name, pet.description, Personality.line("Cheerful"))
 		pet.free()
 		o.chat(model, [{"role": "user", "content": "What are you, and what's your name?"}], system))
 	o.token.connect(func(t: String) -> void:

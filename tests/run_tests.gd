@@ -17,6 +17,20 @@ func _init() -> void:
 	test_pets()
 	test_customise()
 	test_pet_name()
+	test_autostart()
+	test_strokes()
+	test_personality()
+	test_day_time()
+	test_chase()
+	test_attachment()
+	test_markup()
+	test_chat_store()
+	test_reminders()
+	test_palette()
+	test_screens()
+	test_xwin()
+	test_speech()
+	test_wearing()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -40,6 +54,10 @@ func test_pets() -> void:
 	var pets: Dictionary = main.get_script_constant_map().PETS
 	check(not pets.is_empty(), "at least one pet")
 	for kind: String in pets:
+		var probe: Pet = (load(pets[kind]) as GDScript).new()
+		check(not probe.outline_points().is_empty(), kind + " reports its outline, so the bounds checks cover it")
+		probe.free()
+	for kind: String in pets:
 		var pet: Pet = (load(pets[kind]) as GDScript).new()
 		check(pet != null, kind + " builds")
 		check(pet._body.get_parent() == pet, kind + " calls super() in _init, so its layers are in the scene")
@@ -54,12 +72,8 @@ func test_pets() -> void:
 					pet.mood = m
 					for step in 12:
 						pet._process(0.07)
-					if pet is Slime:
-						var out := 0
-						for p in (pet as Slime)._outline():
-							if not bounds.has_point((pet as Slime)._xf(p)):
-								out += 1
-						check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
+					var out := _out_of(pet, bounds)
+					check(out == 0, "%s %s at %.2f facing %d stays in bounds (%d points out)" % [kind, Pet.Mood.keys()[m], size, f, out])
 			# Dragged as fast as it goes in every direction, held by the top or the middle.
 			for m in [Pet.Mood.HELD, Pet.Mood.FALL]:
 				pet.mood = m
@@ -69,12 +83,8 @@ func test_pets() -> void:
 						pet._lag = Vector2.from_angle(TAU * i / 8.0) * Pet.LAG_MAX * size
 						pet._lag_v = Vector2.ZERO
 						pet._process(0.0)
-						if pet is Slime:
-							var out := 0
-							for p in (pet as Slime)._outline():
-								if not bounds.has_point((pet as Slime)._xf(p)):
-									out += 1
-							check(out == 0, "%s dragged %s (grab %.2f, %s) at %.2f stays in bounds (%d out)" % [kind, pet._lag.round(), grab_y, Pet.Mood.keys()[m], size, out])
+						var out := _out_of(pet, bounds)
+						check(out == 0, "%s dragged %s (grab %.2f, %s) at %.2f stays in bounds (%d out)" % [kind, pet._lag.round(), grab_y, Pet.Mood.keys()[m], size, out])
 				pet.let_go()
 				for i in 200:
 					pet._process(1.0 / 60.0)
@@ -91,17 +101,35 @@ func test_pets() -> void:
 					pet._process(1.0 / 40.0)
 					flattest = maxf(flattest, pet._squish)
 					tallest = minf(tallest, pet._squish)
-					if pet is Slime:
-						var out := 0
-						for p in (pet as Slime)._outline():
-							if not bounds.has_point((pet as Slime)._xf(p)):
-								out += 1
-						if out > 0 and not reported:
-							reported = true
-							check(false, "%s squish in %s at %.2f, step %d: %d points out" % [kind, Pet.Mood.keys()[m], size, step, out])
+					var out := _out_of(pet, bounds)
+					if out > 0 and not reported:
+						reported = true
+						check(false, "%s squish in %s at %.2f, step %d: %d points out" % [kind, Pet.Mood.keys()[m], size, step, out])
 				check(flattest > 0.9 and tallest < -0.3, "%s squishes flat (%.2f) and springs back tall (%.2f)" % [kind, flattest, tallest])
 				check(absf(pet._squish) < 0.05, "%s settles after a squish (%.2f)" % [kind, pet._squish])
 		pet.free()
+
+
+func _check_bounce(pet: Pet, kind: String) -> void:
+	pet.mood = Pet.Mood.IDLE
+	pet.bounce()
+	var peak := 0.0
+	var bounds := pet.local_bounds().grow(1.0)
+	var out := 0
+	for step in 60:
+		pet._process(1.0 / 60.0)
+		peak = minf(peak, pet._jump)
+		out += _out_of(pet, bounds)
+	check(peak < -40.0 and pet._jump == 0.0 and out == 0, "%s bounces up (%.0f px), lands, and stays in bounds (%d out)" % [kind, peak, out])
+
+
+## How many of the pet's outline points are outside `bounds`.
+func _out_of(pet: Pet, bounds: Rect2) -> int:
+	var out := 0
+	for p in pet.outline_points():
+		if not bounds.has_point(p):
+			out += 1
+	return out
 
 
 func test_ndjson() -> void:
@@ -161,10 +189,36 @@ func test_customise() -> void:
 				var look := [s._light, s._base, s._deep]
 				check(not seen.has(look), "%s %s has its own palette" % [kind, c])
 				seen[look] = true
-				var word: String = Slime.PALETTES[c].word
+				var word: String = s.palettes()[c].word
 				check(pet.description.contains(word), "%s %s is described as %s" % [kind, c, word])
 				check(s._light.get_luminance() > s._base.get_luminance() and s._base.get_luminance() > s._deep.get_luminance(), "%s %s shades from light to deep" % [kind, c])
 		check(descriptions.size() == names.size(), kind + " describes each colour differently")
+		_check_bounce(pet, kind)
+		if pet is Slime:
+			var sl := pet as Slime
+			for wear in pet.accessories():
+				pet.accessory = wear
+				var out := 0
+				var bounds := pet.local_bounds().grow(1.0)
+				for size in [0.95, 1.5]:
+					pet.pet_scale = size
+					for m in Pet.Mood.values():
+						pet.mood = m
+						for step in 6:
+							pet._process(0.07)
+						for shape: Dictionary in sl._accessory_shapes():
+							for p: Vector2 in shape.pts:
+								if not bounds.has_point(sl._xf(p)):
+									out += 1
+				check(out == 0, "%s wearing %s stays in bounds in every mood (%d out)" % [kind, wear, out])
+				check(not sl._accessory_shapes().is_empty(), "%s %s draws something" % [kind, wear])
+			pet.color = "#3366ff"
+			check(pet.color == "#3366ff" and sl.description.contains("blue"), "%s can be any colour, and knows it (%s)" % [kind, sl.description.get_slice(",", 2)])
+			pet.color = "#zzzzzz"
+			check(pet.color == pet.colors()[0], "a bad colour falls back")
+			pet.accessory = "Crown"
+			check(pet.accessory == "", "an unknown accessory means none")
+			pet.pet_scale = 1.15
 		pet.color = "Tartan"
 		check(pet.color == names[0], kind + " falls back to its default colour for an unknown one")
 		pet.pet_name = "Bubbles"
@@ -178,6 +232,258 @@ func test_pet_name() -> void:
 	check(PetName.clean("   ") == "", "blank name means the default")
 	check(PetName.clean("x".repeat(40)).length() == PetName.MAX_LENGTH, "long names cut short")
 	check(PetName.clean("Mochi Mochi Mochi Mochi Mochi") == "Mochi Mochi Mochi Mochi", "no trailing space after cutting")
+
+
+func test_autostart() -> void:
+	check(Autostart.path("", "/home/u") == "/home/u/.config/autostart/desktop-pet.desktop", "autostart in ~/.config")
+	check(Autostart.path("/x/cfg", "/home/u") == "/x/cfg/autostart/desktop-pet.desktop", "autostart honours XDG_CONFIG_HOME")
+	var e := Autostart.entry("/opt/godot", "/home/u/My Pets/perch", "127.0.0.1:11436")
+	check(e.begins_with("[Desktop Entry]\n") and e.contains("\nType=Application\n"), "desktop entry header")
+	check(e.contains('\nExec=env OLLAMA_HOST=127.0.0.1:11436 /opt/godot --path "/home/u/My Pets/perch"\n'), "exec keeps OLLAMA_HOST and quotes paths with spaces")
+	check(Autostart.entry("/opt/pet", "", "").contains("\nExec=/opt/pet\n"), "exported build runs on its own")
+	check(Autostart.quote('a"b$c') == '"a\\"b\\$c"', "quotes and escapes")
+	check(Autostart.quote("100%") == "100%%", "percent doubled")
+
+
+func test_strokes() -> void:
+	var st := Strokes.new()
+	var t := 0.0
+	for i in 60: # slowly: one sweep each way per second
+		t += 1.0 / 30.0
+		st.feed(sin(t * TAU) * 40.0, t)
+	check(st.count(t) >= 2 and st.count(t) < 5, "slow strokes are petting (%d)" % st.count(t))
+	for i in 30: # fast: four a second
+		t += 1.0 / 30.0
+		st.feed(sin(t * TAU * 4.0) * 40.0, t)
+	check(st.count(t) >= 5, "fast strokes are tickling (%d)" % st.count(t))
+	var still := Strokes.new()
+	for i in 60:
+		still.feed(100.0 + sin(i * 2.0) * 3.0, i / 30.0) # a jittery but still hand
+	check(still.count(2.0) == 0, "jitter isn't a stroke")
+	check(st.count(t + 2.0) == 0, "strokes fade after a while")
+
+
+func test_personality() -> void:
+	for n: String in Personality.NAMES:
+		check(Personality.LINES.has(n) and Personality.HELLOS.has(n), n + " has a prompt line and a greeting")
+		check(Personality.hello(n, "Bubbles").contains("Bubbles"), n + " greeting names the pet")
+	check(Personality.pick("Grumpy") == "Cheerful", "unknown personality is cheerful")
+	var p := Conversation.system_prompt("Bubbles", "a jelly slime.", Personality.line("Sarcastic"))
+	check(p.begins_with("You are Bubbles, a jelly slime.\nYour personality: playfully sarcastic") and p.contains("speech bubble"), "personality goes after who it is")
+	check(not Conversation.system_prompt("M", "x.").contains("\n\n"), "no blank line without a personality")
+	var s := Slime.new()
+	check(not s.description.contains("cheerful"), "the slime's description leaves personality to the preset")
+	s.free()
+
+
+func test_day_time() -> void:
+	check(DayTime.period(5) == "morning" and DayTime.period(11) == "morning", "morning is 5 to 12")
+	check(DayTime.period(12) == "afternoon" and DayTime.period(17) == "evening" and DayTime.period(22) == "night" and DayTime.period(3) == "night", "afternoon, evening, night")
+	check(DayTime.greeting(8) == "Good morning!" and DayTime.greeting(23) == "You're up late!", "greetings")
+	check(DayTime.sleep_after(23) < DayTime.sleep_after(19) and DayTime.sleep_after(19) < DayTime.sleep_after(10), "sleepier later in the day")
+	check(DayTime.sleepy(22) and DayTime.sleepy(2) and not DayTime.sleepy(14), "yawns at night")
+	var d := DayTime.describe({"year": 2026, "month": 12, "day": 2, "weekday": 3, "hour": 21, "minute": 4})
+	check(d == "It's Wednesday 2 December 2026, 9:04 pm (evening).", "describes the time: " + d)
+	check(DayTime.describe({"year": 2026, "month": 1, "day": 1, "weekday": 4, "hour": 0, "minute": 30}).contains("12:30 am (night)"), "midnight is 12 am")
+
+
+func test_chase() -> void:
+	check(Chase.tempting(200.0, 100.0, 900.0), "a fast pointer nearby and low is tempting")
+	check(not Chase.tempting(200.0, 100.0, 200.0), "a slow pointer isn't")
+	check(not Chase.tempting(900.0, 100.0, 900.0), "a far-off pointer isn't")
+	check(not Chase.tempting(200.0, 800.0, 900.0), "a pointer high up the screen isn't")
+	check(not Chase.tempting(200.0, -10.0, 900.0), "a pointer below the floor (on the panel) isn't")
+	check(Chase.SPEED > 70.0, "chasing is faster than walking")
+
+
+func test_attachment() -> void:
+	check(Attachment.kind("notes.md", "# Hi\nthere".to_utf8_buffer()) == "text", "markdown is text")
+	check(Attachment.kind("main.gd", "func f():\n\tpass ✓".to_utf8_buffer()) == "text", "code with unicode is text")
+	check(Attachment.kind("photo.JPG", PackedByteArray([255, 216, 255])) == "image", "jpg is an image")
+	check(Attachment.kind("paper", "%PDF-1.7".to_ascii_buffer()) == "pdf", "a PDF by its header")
+	check(Attachment.kind("a.bin", PackedByteArray([1, 0, 2])) == "other", "NUL bytes mean binary")
+	check(Attachment.kind("a.dat", PackedByteArray([0xff, 0xfe, 0xfd])) == "other", "invalid UTF-8 is binary")
+	var p := Attachment.prompt("n.txt", "hello", "Summarise it.")
+	check(p.begins_with("Here's a file called n.txt:\n```\nhello\n```\nSummarise it."), "file prompt fences the text")
+	var long := Attachment.prompt("big.txt", "x".repeat(10000), "Go.")
+	check(long.contains("first 6000 characters") and long.length() < 6200, "long files are cut, and it says so")
+	check(not Attachment.prompt("f", "a ``` b", "Go.").contains("a ``` b"), "fences inside the file can't break out")
+	var c := Attachment.clipboard_prompt("TypeError: x is undefined")
+	check(c.begins_with("Here's some text I copied:\n```\nTypeError") and c.contains("how to fix it"), "clipboard prompt")
+	check(Attachment.snippet("  first line\nsecond") == "first line", "snippet is the first line")
+	check(Attachment.snippet("x".repeat(80)).length() == 40 and Attachment.snippet("x".repeat(80)).ends_with("…"), "long snippets are cut")
+	check(Attachment.label("n.txt", "Summarise it.") == "File: n.txt · Summarise it.", "bubble label")
+
+
+func test_markup() -> void:
+	var code := "[bgcolor=#f1e6d0][code]%s[/code][/bgcolor]"
+	check(Markup.reply("Try ```python\nx = int(y)\n``` then.") == "Try " + code % "x = int(y)" + " then.", "fenced code, language dropped")
+	check(Markup.reply("Use `ls -la` here") == "Use " + code % "ls -la" + " here", "inline code")
+	check(Markup.reply("a **big** deal") == "a [b]big[/b] deal", "bold")
+	check(Markup.reply("x[0] and [b]") == "x[lb]0] and [lb]b]", "brackets can't inject BBCode")
+	check(Markup.reply("Streaming ```\nprint(1") == "Streaming " + code % "print(1", "an unclosed fence runs to the end")
+	check(Markup.reply("a lone ` tick") == "a lone ` tick", "a lone backtick stays")
+	check(Markup.reply("2 ** 3 is 8") == "2 ** 3 is 8", "lone stars stay")
+
+
+func test_chat_store() -> void:
+	var hist := [
+		{"role": "user", "content": "Here's a file…long…", "shown": "File: notes.txt · Summarise it."},
+		{"role": "assistant", "content": "It's about a standup."},
+		{"role": "user", "content": "What's this?", "images": ["AAAA"]},
+	]
+	var saved := ChatStore.saveable(hist)
+	check(saved[0].shown == "File: notes.txt · Summarise it." and saved[0].content.begins_with("Here's a file"), "shown and real text both saved")
+	check(not saved[2].has("images") and saved[2].shown.contains("picture not saved"), "pictures aren't saved")
+	check(ChatStore.title(hist) == "File: notes.txt · Summarise it.", "title from what you first saw")
+	check(ChatStore.title([]) == "New chat", "empty chat title")
+	var recent: Array = []
+	for i in 12:
+		recent = ChatStore.remember(recent, ChatStore.make(str(i), "Slime", [{"role": "user", "content": "q%d" % i}], "2026-12-02T10:00:00"))
+	check(recent.size() == ChatStore.MAX_RECENT and recent[0].id == "11", "newest first, at most ten")
+	recent = ChatStore.remember(recent, ChatStore.make("5", "Slime", [{"role": "user", "content": "again"}], "2026-12-02T11:00:00"))
+	check(recent[0].id == "5" and recent.filter(func(c: Dictionary) -> bool: return c.id == "5").size() == 1, "reopened chat moves to the front, once")
+	check(ChatStore.remember([], ChatStore.make("x", "Slime", [], "")).is_empty(), "empty chats aren't kept")
+	check(ChatStore.parse("not json").current.is_empty() and ChatStore.parse("").recent.is_empty(), "broken or missing file is fine")
+	check(ChatStore.parse('{"recent": [1, {"messages": []}]}').recent.size() == 1, "junk entries skipped")
+	check(ChatStore.short_date("2026-12-02T15:04:05") == "2 Dec", "short date")
+	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "real", "shown": "short"}], "sys"))
+	check(not body.messages[1].has("shown") and body.messages[1].content == "real", "the model gets the real text, not the bubble's")
+
+
+func test_reminders() -> void:
+	var now := {"hour": 14, "minute": 0, "second": 0}
+	check(Reminders.due_from({"in_minutes": 20}, 1000.0, now) == 2200.0, "in 20 minutes")
+	check(Reminders.due_from({"in_minutes": "5"}, 0.0, now) == 300.0, "minutes as a string")
+	check(Reminders.due_from({"in_minutes": -3}, 0.0, now) < 0.0 and Reminders.due_from({}, 0.0, now) < 0.0, "nonsense is refused")
+	check(Reminders.due_from({"at": "15:30"}, 0.0, now) == 5400.0, "at a later time today")
+	check(Reminders.due_from({"at": "9am"}, 0.0, now) == 19.0 * 3600.0, "a time that's passed means tomorrow")
+	check(Reminders.parse_time("3:30 pm") == [15, 30] and Reminders.parse_time("12am") == [0, 0] and Reminders.parse_time("12pm") == [12, 0], "12-hour times")
+	check(Reminders.parse_time("25:00").is_empty() and Reminders.parse_time("soon").is_empty() and Reminders.parse_time("13pm").is_empty(), "not times")
+	var list := Reminders.add([], "b", 500.0, "later")
+	list = Reminders.add(list, "a", 100.0, " sooner ")
+	check(list[0].id == "a" and list[0].text == "sooner", "kept in order, text trimmed")
+	var parts := Reminders.split_due(list, 200.0)
+	check(parts[0].size() == 1 and parts[1].size() == 1 and parts[1][0].id == "b", "due ones split off")
+	check(Reminders.describe({"due": 1200.0}, 0.0) == "in 20 min" and Reminders.describe({"due": 3900.0}, 0.0) == "in 1 h 5 min", "describes when")
+	var c := Reminders.cancel(list, "LATER")
+	check(c[0].size() == 1 and c[1].size() == 1, "cancel by words, ignoring case")
+	check(Reminders.cancel(list, "")[0].is_empty(), "empty words cancel nothing")
+	check(Reminders.parse("[{\"id\": \"x\", \"due\": 5, \"text\": \"hi\"}, 3, {\"text\": \"no due\"}]").size() == 1 and Reminders.parse("{oops").is_empty(), "saved list read safely")
+	var names := Reminders.tools().map(func(t: Dictionary) -> String: return t.function.name)
+	check(names == ["set_reminder", "list_reminders", "cancel_reminder"], "three tools")
+	var body: Dictionary = JSON.parse_string(Conversation.body("m", [{"role": "user", "content": "hi"}], "s", Reminders.tools()))
+	check(body.tools.size() == 3 and not JSON.parse_string(Conversation.body("m", [], "s")).has("tools"), "tools only when given")
+	var raw: Array = JSON.parse_string('[{"function": {"index": 0, "name": "set_reminder", "arguments": {"in_minutes": 2}}}, {"function": {"name": "x", "arguments": "{\\"a\\": 1}"}}, 7]')
+	var clean := Conversation.clean_tool_calls(raw)
+	check(clean.size() == 3 and not clean[0].function.has("index") and clean[0].function.arguments.in_minutes == 2, "tool calls go back as name and arguments only")
+	check(clean[1].function.arguments.a == 1 and clean[2].function.name == "", "string arguments parsed, junk tolerated")
+	check(ChatStore.saveable([{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": []}, {"role": "tool", "content": "ok"}, {"role": "assistant", "content": "Done!"}]).size() == 2, "tool steps aren't saved")
+
+
+func test_palette() -> void:
+	check(Palette.word(Color("ff2a2a")) == "bright red" and Palette.word(Color("2a6cff")) == "bright blue", "bright colours")
+	check(Palette.word(Color("c8b4e6")) == "pale purple" and Palette.word(Color("1a3d1a")) == "deep green", "pale and deep")
+	check(Palette.word(Color("eeeeee")) == "silvery-white" and Palette.word(Color("777777")) == "grey", "greys")
+	check(Palette.word(Color("ff66b2")).ends_with("pink") and Palette.word(Color("33ccbb")).ends_with("teal"), "pink and teal")
+	for hex in ["ff0000", "00ff88", "222244", "ffffff", "ffe066"]:
+		var p := Palette.from_color(Color(hex))
+		check(p.light.get_luminance() > p.base.get_luminance() and p.base.get_luminance() > p.deep.get_luminance(), "#%s shades light to deep" % hex)
+	check(Palette.from_color(Color("ff77aa")).blush != Palette.from_color(Color("77aaff")).blush, "pink jelly gets deeper blush")
+
+
+func test_screens() -> void:
+	# A laptop with a taller monitor to its right, and one above it that doesn't touch the side.
+	var screens := [Rect2i(0, 300, 1920, 1050), Rect2i(1920, 0, 2560, 1400), Rect2i(0, -1080, 1920, 1080)]
+	check(Screens.at(screens, Vector2(100, 900)) == 0 and Screens.at(screens, Vector2(3000, 500)) == 1, "the screen under a point")
+	check(Screens.at(screens, Vector2(5000, 500)) == 1, "off every screen: the nearest")
+	check(Screens.at([], Vector2.ZERO) == -1, "no screens")
+	check(Screens.beside(screens, 0, 1) == 1 and Screens.beside(screens, 1, -1) == 0, "side by side")
+	check(Screens.beside(screens, 0, -1) == -1 and Screens.beside(screens, 2, 1) == -1, "nothing beside")
+
+
+func test_xwin() -> void:
+	check(XWin.parse_ids("_NET_CLIENT_LIST_STACKING(WINDOW): window id # 0x1600007, 0x2a00003") == PackedStringArray(["0x1600007", "0x2a00003"]), "window ids")
+	check(XWin.parse_ids("_NET_ACTIVE_WINDOW(WINDOW): window id # 0x0").is_empty(), "no active window")
+	check(XWin.parse_ids("").is_empty() and XWin.parse_ids("_NET_CLIENT_LIST_STACKING:  not found.").is_empty(), "no xprop")
+	var geo := XWin.parse_geometry("""
+  Absolute upper-left X:  2706
+  Absolute upper-left Y:  1128
+  Relative upper-left X:  0
+  Width: 722
+  Height: 1176
+  Map State: IsViewable
+""")
+	check(geo.rect == Rect2i(2706, 1128, 722, 1176) and geo.viewable, "geometry")
+	check(not XWin.parse_geometry("xwininfo: error: No such window").viewable, "a closed window")
+	check(not XWin.parse_geometry("  Absolute upper-left X:  1\n  Absolute upper-left Y:  2\n  Width: 3\n  Height: 4\n  Map State: IsUnMapped").viewable, "a minimised window")
+	check(XWin.parse_extents("_NET_FRAME_EXTENTS(CARDINAL) = 0, 0, 37, 0") == [0, 0, 37, 0], "frame extents")
+	check(XWin.parse_extents("_GTK_FRAME_EXTENTS:  not found.") == [0, 0, 0, 0], "no extents")
+	check(XWin.visible_rect(Rect2i(100, 137, 800, 600), [0, 0, 37, 0], [0, 0, 0, 0]) == Rect2i(100, 100, 800, 637), "a title bar counts")
+	check(XWin.visible_rect(Rect2i(100, 100, 800, 600), [0, 0, 0, 0], [20, 20, 15, 25]) == Rect2i(120, 115, 760, 560), "GTK shadows don't")
+	var usable := Rect2i(0, 0, 1920, 1050)
+	check(XWin.sittable(Rect2i(300, 400, 900, 500), usable), "a normal window")
+	check(not XWin.sittable(Rect2i(300, 400, 120, 500), usable), "too narrow")
+	check(not XWin.sittable(Rect2i(0, 0, 1920, 1050), usable), "maximised: no room above")
+	check(not XWin.sittable(Rect2i(300, 1020, 900, 500), usable), "almost off the bottom")
+	var wins := [
+		{"id": "a", "rect": Rect2i(300, 400, 900, 500), "viewable": true, "normal": true, "own": false},
+		{"id": "b", "rect": Rect2i(200, 300, 700, 500), "viewable": true, "normal": true, "own": false},
+		{"id": "me", "rect": Rect2i(200, 300, 700, 500), "viewable": true, "normal": true, "own": true},
+		{"id": "dock", "rect": Rect2i(200, 600, 700, 50), "viewable": true, "normal": false, "own": false},
+	]
+	check(XWin.pick(wins, usable, "a") == 0, "the active window first")
+	check(XWin.pick(wins, usable, "me") == 1, "else the topmost that isn't us or a dock")
+	check(XWin.pick([wins[2], wins[3]], usable, "") == -1, "nothing to sit on")
+
+
+func test_wearing() -> void:
+	check(Conversation.wearing("Top hat") == "You're wearing a top hat.", "a top hat")
+	check(Conversation.wearing("Glasses") == "You're wearing glasses.", "glasses")
+	check(Conversation.wearing("Leaf").contains("sprout"), "the sprout grows, it isn't worn")
+
+
+func test_speech() -> void:
+	check(Speech.voice_dir("", "/home/a") == "/home/a/.local/share/desktop-pet/voice", "voice folder")
+	check(Speech.voice_dir("/x", "/home/a") == "/x/desktop-pet/voice", "voice folder honours XDG_DATA_HOME")
+	var files := {}
+	var exists := func(f: String) -> bool: return files.has(f)
+	var cmds := {}
+	var on_path := func(c: String) -> String: return cmds.get(c, "")
+	var none := Speech.detect("/v", exists, on_path)
+	check(none.tts == "" and none.stt == "" and none.recorder == "", "nothing installed")
+	check(Speech.setup_hint(none).contains("microphone"), "no recorder: says so")
+	for c in ["spd-say", "pw-record", "pw-play"]:
+		cmds[c] = "/usr/bin/" + c
+		files["/usr/bin/" + c] = true
+	var basic := Speech.detect("/v", exists, on_path)
+	check(basic.tts == "spd-say" and basic.stt == "" and basic.recorder == "/usr/bin/pw-record", "speech-dispatcher, no whisper")
+	check(Speech.setup_hint(basic).contains("get_voice.sh"), "points at the setup script")
+	for f in ["/v/piper/piper", "/v/voice.onnx", "/v/whisper-cli", "/v/whisper.bin"]:
+		files[f] = true
+	var full := Speech.detect("/v", exists, on_path)
+	check(full.tts == "piper" and full.piper_model == "/v/voice.onnx" and full.player == "/usr/bin/pw-play", "Piper once set up")
+	check(full.stt == "whisper" and full.whisper == "/v/whisper-cli" and Speech.setup_hint(full) == "", "whisper.cpp once set up")
+	files.erase("/v/whisper.bin")
+	check(Speech.detect("/v", exists, on_path).stt == "", "no model, no listening")
+
+	check(Speech.speakable("**Hi** there! 🏃‍♂️ See `ls` and https://x.y/z") == "Hi there! See ls and a link", "markdown, emoji and links go")
+	check(Speech.speakable("Try:\n```gd\nprint(1)\n```\nDone.").contains("some code in the chat") and not Speech.speakable("```\nx = 1\n```").contains("x = 1"), "code isn't read out")
+	check(Speech.speakable("[the docs](http://a.b) say so") == "the docs say so", "link text is kept")
+	var long := "This is a sentence. ".repeat(80)
+	var said := Speech.speakable(long)
+	check(said.length() < Speech.MAX_SPOKEN + 40 and said.ends_with("The rest is in the chat."), "long replies are cut at a sentence")
+
+	var rec := Speech.record_command("/usr/bin/pw-record", "/t/a.wav")
+	check(rec[0] == "/usr/bin/pw-record" and "16000" in rec[1] and rec[1][-1] == "/t/a.wav", "pw-record at 16 kHz")
+	var arec := Speech.record_command("/usr/bin/arecord", "/t/a.wav")
+	check("S16_LE" in arec[1] and "-d" in arec[1], "arecord, with a time limit")
+	check(Speech.whisper_args("/m.bin", "/a.wav", 40).has("8") and Speech.whisper_args("/m.bin", "/a.wav", 0).has("1"), "whisper threads clamped")
+	var say := Speech.piper_command("/p", "/m.onnx", "/usr/bin/pw-play", "it's $(rm -rf ~) \"quoted\"", "/t/s.wav")
+	check(say[0] == "sh" and not String(say[1][1]).contains("rm -rf") and say[1][3] == "it's $(rm -rf ~) \"quoted\"", "text goes in as an argument, never into the script")
+
+	check(Speech.clean_transcript(" [BLANK_AUDIO] ") == "", "silence")
+	check(Speech.clean_transcript(" Remind me to stretch (coughs) in ten minutes.\n") == "Remind me to stretch in ten minutes.", "notes and newlines go")
 
 
 func test_conversation() -> void:

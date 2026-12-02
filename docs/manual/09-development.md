@@ -1,6 +1,6 @@
 # Development
 
-How to run the tests, look at any part of Desktop Pet on demand with debug flags, regenerate the screenshots, and find your way around the code.
+How to run the tests, look at any part of Desktop Pet on demand with debug flags, regenerate the screenshots, build a release, and find your way around the code.
 
 ![Mochi's wireframe: outline points, shading triangles and the light centre.](../images/wireframe.png)
 
@@ -9,24 +9,27 @@ How to run the tests, look at any part of Desktop Pet on demand with debug flags
 ```mermaid
 flowchart LR
     subgraph Pure["scripts/core: no window, fully tested"]
-        Ndjson["Ndjson<br/>stream → objects"]
-        Models["Models<br/>which model"]
+        Chat["Ndjson · Models · Conversation<br/>Markup · ChatStore · Attachment"]
+        Life["DayTime · Strokes · Chase<br/>Personality · PetName · Palette"]
+        Tools["Reminders · Speech<br/>Screens · XWin · Autostart"]
         Passthrough["Passthrough<br/>click shapes"]
-        Conversation["Conversation<br/>prompt, trim, body, host"]
     end
     subgraph Scene["the scene"]
         Main["main.gd"]
-        Pet["pet.gd → slime.gd"]
+        Pet["pet.gd → slime.gd → ghost.gd"]
         Panel["chat_panel.gd"]
         Client["ollama.gd"]
+        Voice["voice.gd"]
+        Spy["window_spy.gd"]
     end
     Main --> Pet
     Main --> Panel
     Main --> Client
-    Main --> Models
-    Main --> Passthrough
-    Client --> Ndjson
-    Client --> Conversation
+    Main --> Voice
+    Main --> Spy
+    Main --> Life
+    Main --> Tools
+    Client --> Chat
     Tests["tests/run_tests.gd"] --> Pure
     Tests --> Pet
 ```
@@ -37,12 +40,15 @@ Logic that doesn't need a window lives in small static classes in `scripts/core/
 
 | File | Lines | What's in it |
 | --- | --- | --- |
-| [`scripts/main.gd`](../../scripts/main.gd) | ~680 | the window, walking, dragging, falling, sleeping, the menu, the chat flow, debug flags |
-| [`scripts/slime.gd`](../../scripts/slime.gd) | ~390 | Mochi: outline, poses, jelly, shading, face |
-| [`scripts/pet.gd`](../../scripts/pet.gd) | ~260 | what every pet shares: moods, springs, hearts, z's, shadow |
-| [`scripts/chat_panel.gd`](../../scripts/chat_panel.gd) | ~230 | the speech bubble |
-| [`scripts/ollama.gd`](../../scripts/ollama.gd) | ~140 | the streaming client |
-| [`scripts/core/`](../../scripts/core) | ~160 | `Ndjson`, `Models`, `Passthrough`, `Conversation`, `PetName` |
+| [`scripts/main.gd`](../../scripts/main.gd) | ~1,750 | the window, walking, dragging, falling, perching, sleeping, petting, chasing, the menu, the chat flow, tool calls, reminders, voice wiring, debug flags |
+| [`scripts/slime.gd`](../../scripts/slime.gd) | ~540 | Mochi: outline, poses, jelly, shading, face, accessories |
+| [`scripts/pet.gd`](../../scripts/pet.gd) | ~320 | what every pet shares: moods, springs, jumps, hearts, z's, shadow |
+| [`scripts/chat_panel.gd`](../../scripts/chat_panel.gd) | ~280 | the speech bubble and mic button |
+| [`scripts/ollama.gd`](../../scripts/ollama.gd) | ~170 | the streaming client, tool calls, model capabilities |
+| [`scripts/voice.gd`](../../scripts/voice.gd) | ~150 | recording, transcribing on a thread, speaking |
+| [`scripts/ghost.gd`](../../scripts/ghost.gd) | ~110 | Wisp, built on Mochi's body |
+| [`scripts/window_spy.gd`](../../scripts/window_spy.gd) | ~80 | asks X11 about other windows, on a thread |
+| [`scripts/core/`](../../scripts/core) | ~930 | 18 small classes of pure logic: chat, reminders, speech, time of day, colours, screens, X11 parsing… |
 
 ## Tests
 
@@ -51,7 +57,8 @@ godot --headless --path . -s tests/run_tests.gd
 ```
 
 ```text
-255 checks, 0 failed
+661 checks, 0 failed
+ALL TESTS PASSED
 ```
 
 | Test | Checks |
@@ -64,6 +71,15 @@ godot --headless --path . -s tests/run_tests.gd
 | `test_models` | embedding models left out, saved model kept, smallest local chosen, cloud as a last resort |
 | `test_conversation` | trimming never starts on an answer, the request body, `OLLAMA_HOST` forms, the system prompt names the pet |
 | `test_passthrough` | the octagon and the bubble-plus-body shapes |
+| `test_autostart` | where the entry goes, quoting `Exec` arguments, source vs. installed |
+| `test_strokes` · `test_chase` | petting vs. tickling strokes; when the pointer is tempting |
+| `test_personality` · `test_day_time` · `test_wearing` | presets and greetings; periods, nap times, the time line; what it's wearing |
+| `test_attachment` · `test_markup` | file kinds (and invalid UTF-8), prompts that can't break their fence; code and bold in the bubble |
+| `test_chat_store` | what's saved, titles, the recent list, broken files |
+| `test_reminders` | due times from `in_minutes` and `at`, splitting due ones, describing, cancelling, the tool schemas, cleaning tool calls |
+| `test_palette` | colour names, light-to-deep shades, blush for pink jelly |
+| `test_screens` · `test_xwin` | the screen under a point and beside it; parsing `xprop`/`xwininfo`, frames and shadows, choosing a window |
+| `test_speech` | finding the tools, cleaning text to speak, the record/whisper/Piper commands (text never in the script), cleaning transcripts |
 
 The runner exits with a non-zero code if anything fails.
 
@@ -93,21 +109,25 @@ godot --path . -- --mood=fall --pet-size=2
 
 | Flag | What it does |
 | --- | --- |
-| `--mood=<name>` | shows one mood: idle, walk, listen, think, talk, wave, happy, held, fall, sleep |
-| `--demo` | opens the chat with a sample question and answer |
+| `--mood=<name>` | shows one mood: idle, walk, listen, think, talk, wave, happy, held, fall, sleep, petted, giggle, yawn |
+| `--demo` · `--listen-demo` | opens the chat with a sample question and answer · as it looks while listening (records nothing) |
 | `--drop[=px]` | lifts Mochi `px` (default 700) and drops it |
-| `--squish` | a full-strength squish |
+| `--squish` · `--bounce` | a full-strength squish · a double-click jump |
 | `--press[=s]` | presses and holds for `s` seconds (default 0.6), then lets go |
 | `--drag=vx,vy` | grabs Mochi by the top and moves it at (vx, vy) px/s for 0.4 s, then holds still |
+| `--stroke=slow\|fast` | a pretend hand petting or tickling it |
+| `--hour=<0..23>` | pretends it's that hour (greetings, yawns, naps, the prompt) |
+| `--remind="text" --remind-in=<s>` | a reminder `s` seconds from now |
+| `--drop-file=<path>` · `--clipboard="text"` | as if that file were dropped on it · that text copied |
+| `--perch=x,y,w,h` · `--perch=demo` | pretends a window is there and hops onto it (`demo` draws one beside it) |
 | `--wireframe` | draws the outline points and shading triangles |
 | `--show-hitbox` | draws the window edge, the click box, the passthrough shape and the feet |
-| `--menu` | opens the right-click menu |
-| `--rename` | opens the rename box |
-| `--color=<name>` · `--name=<name>` | a colour or name for this run only |
-| `--facing=left` | faces left |
-| `--no-wander` | stays put |
-| `--pet=<name>` · `--pet-size=0..2` · `--text-size=0..2` | for this run only |
-| `--shot=<file.png> --wait=<s>` | saves what's drawn after `s` seconds, then quits |
+| `--menu[=<Title>]` | opens the right-click menu, and that submenu |
+| `--rename` · `--pick-color` | opens the rename box · the colour wheel |
+| `--pet=slime\|ghost` · `--color=<name or #hex>` · `--name=<name>` · `--accessory=<name>` · `--personality=<name>` | for this run only |
+| `--facing=left` · `--no-wander` | faces left · stays put |
+| `--pet-size=0..2` · `--text-size=0..2` | for this run only |
+| `--shot=<file.png> --wait=<s>` | saves what's drawn after `s` seconds, then quits. Shot runs never save settings, chats or reminders |
 
 ## Screenshots
 
@@ -141,7 +161,44 @@ Using the same crop for every frame keeps the floor in the same place, so you ca
 | `moods` | `moods.png` |
 | `drop`, `squish`, `press` | timelines |
 | `drag` | `drag.png`, `drag-wobble.png` |
-| `sizes`, `colours`, `rename`, `menu`, `wireframe`, `hitbox` | one each |
+| `sizes`, `rename`, `menu`, `wireframe`, `hitbox` | one each |
+| `colours` | `colours.png`, `custom-colours.png`, `color-picker.png` |
+| `petting`, `daytime` | `petting.png`, `bounce.png`; `daytime.png`, `yawn.png` |
+| `reading` | `drop-file.png`, `clipboard.png` (needs a live Ollama) |
+| `reminder`, `voice`, `perching` | `reminder.png`, `reminders-menu.png`; `voice.png`, `voice-menu.png`; `perching.png` |
+| `ghost`, `accessories` | `ghost.png`, `ghost-colours.png`; `accessories.png` |
+
+## Packaging
+
+```bash
+GODOT=~/Downloads/Godot_v4.7.2-stable_linux.x86_64 tools/package.sh [version]
+```
+
+Needs Godot's export templates (Editor ▸ Manage Export Templates, or unpack them into `~/.local/share/godot/export_templates/4.7.2.stable/`).
+
+```text
+package.sh:
+  godot --export-release "Linux" build/desktop-pet.x86_64    # export_presets.cfg: one binary, data embedded
+  godot -s tools/icon_png.gd                                 # art/icon.svg -> 256 px PNG, no extra tools
+  copy install.sh, get_voice.sh, a README
+  tar -> dist/desktop-pet-<version>-linux-x86_64.tar.gz
+```
+
+The version defaults to `git describe`. Tests, tools and docs are left out of the export.
+
+## CI and releases
+
+Two GitHub Actions workflows, in [`.github/workflows/`](../../.github/workflows):
+
+| Workflow | When | What it does |
+| --- | --- | --- |
+| `ci.yml` | every pull request, and pushes to `main` | installs Godot and only the Linux export templates (cached), imports, runs the tests, packages, and attaches the tarball to the run |
+| `release.yml` | pushing a tag like `v0.2.0` | the same, then `gh release create` with the tarball and generated notes |
+
+```bash
+git tag -s v0.2.0 -m "Desktop Pet 0.2.0"
+git push origin v0.2.0         # a few minutes later: a release with the tarball
+```
 
 ## Conventions
 
@@ -156,6 +213,7 @@ Using the same crop for every frame keeps the floor in the same place, so you ca
 
 - **Tuning motion?** Combine flags: `--drag=0,-2500 --wireframe --pet-size=2`.
 - **Checking a fix to the window?** `xwininfo -root -tree | grep "Desktop Pet"` shows its real size and position.
+- **Testing something that runs a program?** Put stand-in scripts first on `PATH` and point `XDG_DATA_HOME` somewhere temporary: that's how the voice pipeline was checked without a microphone or downloads.
 
 ## See also
 

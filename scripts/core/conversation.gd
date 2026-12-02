@@ -9,9 +9,12 @@ so keep them short: usually one to three sentences, plain text, no markdown head
 If the user needs something longer (code, a list of steps), give it, but stay compact."""
 
 
-## The system prompt for a pet: who it is, then how to behave.
-static func system_prompt(name: String, description: String) -> String:
-	return "You are %s, %s\n%s" % [name, description, ASSISTANT_RULES]
+## The system prompt for a pet: who it is, its personality, then how to behave.
+static func system_prompt(name: String, description: String, personality := "") -> String:
+	var who := "You are %s, %s" % [name, description]
+	if not personality.is_empty():
+		who += "\n" + personality
+	return who + "\n" + ASSISTANT_RULES
 
 ## How many past messages (user + assistant) to send with each request.
 const MAX_TURNS := 16
@@ -25,17 +28,38 @@ static func trim(history: Array, limit: int = MAX_TURNS) -> Array:
 	return out
 
 
-static func body(model: String, history: Array, system: String) -> String:
+## Tool calls as they go back to Ollama: just each function's name and arguments.
+## Godot reads every JSON number as a float, and Ollama refuses e.g. `"index": 0.0`.
+## Arguments sent as a JSON string are parsed. Returns [{"function": {name, arguments}}].
+static func clean_tool_calls(raw: Array) -> Array:
+	var out: Array = []
+	for c: Variant in raw:
+		var fn: Dictionary = c.get("function", {}) if c is Dictionary else {}
+		var args: Variant = fn.get("arguments", {})
+		if args is String:
+			var json := JSON.new()
+			args = json.data if json.parse(args) == OK else {}
+		out.append({"function": {"name": str(fn.get("name", "")), "arguments": args if args is Dictionary else {}}})
+	return out
+
+
+static func body(model: String, history: Array, system: String, tools: Array = []) -> String:
 	var messages: Array = [{"role": "system", "content": system}]
-	messages.append_array(trim(history))
-	return JSON.stringify({
+	for m: Dictionary in trim(history):
+		var sent := m.duplicate()
+		sent.erase("shown") # the bubble's short version; the model gets the real thing
+		messages.append(sent)
+	var out := {
 		"model": model,
 		"messages": messages,
 		"stream": true,
 		# Thinking models (qwen3.x) would otherwise stream a long hidden monologue first.
 		"think": false,
 		"keep_alive": "10m",
-	})
+	}
+	if not tools.is_empty():
+		out.tools = tools
+	return JSON.stringify(out)
 
 
 ## Splits "http://host:port" (or a bare "host:port", like OLLAMA_HOST) into [host, port, tls].
@@ -54,3 +78,12 @@ static func parse_host(url: String) -> Array:
 	if host == "0.0.0.0" or host.is_empty():
 		host = "127.0.0.1"
 	return [host, port, tls]
+
+
+## The line telling the model what the pet has on: "You're wearing a top hat."
+static func wearing(accessory: String) -> String:
+	var thing := accessory.to_lower()
+	if thing == "leaf":
+		return "A little leaf sprout grows from the top of your head."
+	var plural := thing.ends_with("s") # glasses
+	return "You're wearing %s%s." % ["" if plural else ("an " if thing[0] in "aeiou" else "a "), thing]

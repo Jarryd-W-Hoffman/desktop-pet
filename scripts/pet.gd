@@ -4,7 +4,7 @@ extends Node2D
 ## the ground shadow. Subclasses draw the creature itself into `_body` and pose it in
 ## `_pose()`. The node's origin is the ground point under the pet.
 
-enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL }
+enum Mood { IDLE, WALK, LISTEN, THINK, TALK, SLEEP, HELD, WAVE, HAPPY, FALL, PETTED, GIGGLE, YAWN }
 
 const HEART := Color("f0627a")
 const INK := Color("2e1727")
@@ -13,13 +13,20 @@ const INK := Color("2e1727")
 ## description tells the model what it is ("You are <name>, <description>").
 var pet_name := "Pet"
 var description := "a small creature."
+## Something it wears: one of accessories(), or "" for nothing.
+var accessory := "":
+	set(v):
+		accessory = v if accessories().has(v) else ""
+		_body.queue_redraw()
 ## The name it has until the user renames it.
 var default_name := "Pet"
-## One of colors(). Setting it recolours the pet; an unknown name picks the default.
+## One of colors(), or any "#rrggbb" for a pet with colours. Setting it recolours the pet;
+## anything else picks the default.
 var color := "":
 	set(v):
 		var names := colors()
-		color = v if names.has(v) else (names[0] if not names.is_empty() else "")
+		var custom := not names.is_empty() and v.begins_with("#") and v.length() == 7 and v.is_valid_html_color()
+		color = v if names.has(v) or custom else (names[0] if not names.is_empty() else "")
 		_apply_color()
 var mood := Mood.IDLE
 var facing := 1.0 ## 1 = right, -1 = left
@@ -55,6 +62,11 @@ var _lag := Vector2.ZERO
 var _lag_v := Vector2.ZERO
 var _grab := Vector2.ZERO ## the held point, in local space
 var _held := false
+## A jump (double-click): height above the ground in px (negative = up) and its speed.
+const JUMP_HEIGHT := 56.0
+const JUMP_GRAVITY := 2200.0
+var _jump := 0.0
+var _jump_v := 0.0
 var _mood_t := 0.0 ## seconds the shown mood has been showing
 var _last_shown := Mood.IDLE
 var _flash_mood := Mood.IDLE
@@ -96,6 +108,23 @@ func press(down: bool) -> void:
 	_pressed_down = down
 	if down:
 		_squish_v = maxf(_squish_v, 4.0)
+
+
+## Jumps straight up and lands with a squish.
+func bounce() -> void:
+	if _jump == 0.0:
+		_jump_v = -sqrt(2.0 * JUMP_GRAVITY * JUMP_HEIGHT)
+
+
+func _update_jump(delta: float) -> void:
+	if _jump == 0.0 and _jump_v == 0.0:
+		return
+	_jump_v += JUMP_GRAVITY * delta
+	_jump += _jump_v * delta
+	if _jump >= 0.0:
+		_jump = 0.0
+		_jump_v = 0.0
+		squish(0.55)
 
 
 func _update_squish(delta: float) -> void:
@@ -178,6 +207,17 @@ func colors() -> PackedStringArray:
 	return PackedStringArray()
 
 
+## Things this pet can wear, by name.
+func accessories() -> PackedStringArray:
+	return PackedStringArray()
+
+
+## Every point of the drawing's edge (and anything it wears), in this node's local space.
+## Tests check these all stay inside local_bounds() whatever the pet is doing.
+func outline_points() -> PackedVector2Array:
+	return PackedVector2Array()
+
+
 ## Called when `color` changes: update the palette (and the description, if it mentions it).
 func _apply_color() -> void:
 	pass
@@ -212,6 +252,7 @@ func _process(delta: float) -> void:
 		_mood_t = 0.0
 	_update_squish(delta)
 	_update_lag(delta)
+	_update_jump(delta)
 	_blink = maxf(0.0, _blink - delta)
 	_sway = maxf(0.0, _sway - delta)
 	_next_blink -= delta
@@ -228,10 +269,10 @@ func _process(delta: float) -> void:
 
 
 func _update_hearts(delta: float) -> void:
-	if shown_mood() == Mood.HAPPY:
+	if shown_mood() in [Mood.HAPPY, Mood.PETTED]:
 		_heart_timer -= delta
 		if _heart_timer <= 0.0:
-			_heart_timer = 0.18
+			_heart_timer = 0.18 if shown_mood() == Mood.HAPPY else 0.45
 			_hearts.append({
 				"pos": _head_pos() + Vector2(randf_range(-45, 45), randf_range(-45, -5)) * pet_scale,
 				"vel": Vector2(randf_range(-15, 15), randf_range(-60, -35)) * pet_scale,

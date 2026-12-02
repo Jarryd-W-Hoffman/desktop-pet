@@ -33,10 +33,11 @@ def shot(*args: str, wait: float = 1.2) -> Image.Image:
     """Runs Desktop Pet with `args`, returns the window as RGBA."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "shot.png"
-        # Fixed sizes, so your own saved settings don't change the pictures.
-        sizes = [a for a in ("--pet-size=1", "--text-size=1") if not any(x.startswith(a[:-1]) for x in args)]
+        # Fixed sizes, colour and name, so your own saved settings don't change the pictures.
+        fixed = ("--pet-size=1", "--text-size=1", "--color=mint", "--name=Mochi")
+        sizes = [a for a in fixed if not any(x.split("=")[0] == a.split("=")[0] for x in args)]
         cmd = [GODOT, "--path", str(ROOT), "--", *args, *sizes, "--no-wander", f"--shot={path}", f"--wait={wait}"]
-        subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+        subprocess.run(cmd, capture_output=True, timeout=wait + 60, check=False)
         if not path.exists():
             sys.exit(f"no screenshot from: {' '.join(args)}")
         return Image.open(path).convert("RGBA")
@@ -159,14 +160,86 @@ def sizes() -> None:
 
 
 def menu() -> None:
-    img = shot("--mood=idle", "--menu", wait=1.8)
+    img = shot("--mood=idle", "--menu=Personality", wait=1.8)
     save(on_desktop(img.crop(union_box([img]))), "menu")
+
+
+def petting() -> None:
+    frames = [shot("--mood=idle", wait=1.0), shot("--mood=idle", "--stroke=slow", wait=2.4),
+              shot("--mood=idle", "--stroke=fast", wait=2.4)]
+    save(strip(frames, ["leave it be", "stroke it slowly", "rub it fast"]), "petting")
+    save(timeline(["--mood=idle", "--bounce"], [-0.2, 0.08, 0.2, 0.3, 0.4, 0.5, 0.65, 1.1]), "bounce")
+
+
+def daytime() -> None:
+    hours = [(8, "8 am"), (14, "2 pm"), (19, "7 pm"), (23, "11 pm")]
+    frames = [shot(f"--hour={h}", wait=1.6) for h, _ in hours]
+    save(strip(frames, [c for _, c in hours], cols=2), "daytime")
+    frames = [shot("--mood=yawn", wait=w) for w in (0.75, 1.3, 1.9)]
+    save(strip(frames, ["", "a big yawn", ""]), "yawn")
+
+
+ERROR = """Traceback (most recent call last):
+  File "app.py", line 3, in <module>
+    total = price * qty
+TypeError: can't multiply sequence by non-int of type 'str'"""
+
+
+def reading() -> None:
+    """Needs a live Ollama (OLLAMA_HOST) with qwen2.5:3b: these wait for real answers."""
+    img = shot(f"--drop-file={ROOT / 'docs/samples/standup-notes.txt'}", "--no-wander", wait=40)
+    save(on_desktop(img.crop(union_box([img]))), "drop-file")
+    img = shot(f"--clipboard={ERROR}", wait=35)
+    save(on_desktop(img.crop(union_box([img]))), "clipboard")
+
+
+def reminder() -> None:
+    frames = [shot("--remind=Time to stretch! 🏃", "--remind-in=1", wait=w) for w in (1.75, 1.95, 2.2)]
+    save(strip(frames, ["", "a reminder goes off", ""]), "reminder")
+    img = shot("--mood=idle", "--menu=Reminders", "--remind=Stretch your legs", "--remind-in=1200", wait=1.8)
+    save(on_desktop(img.crop(union_box([img]))), "reminders-menu")
+
+
+def voice() -> None:
+    img = shot("--listen-demo", wait=1.6)
+    save(on_desktop(img.crop(union_box([img]))), "voice")
+    img = shot("--mood=idle", "--menu=Voice", wait=1.8)
+    save(on_desktop(img.crop(union_box([img]))), "voice-menu")
+
+
+def perching() -> None:
+    frames = [shot("--mood=idle", "--perch=demo", wait=w) for w in (0.25, 2.5)]
+    save(strip(frames, ["spots a window…", "…and hops up to sit on it"], cols=2), "perching")
+
+
+def ghost() -> None:
+    me = ("--pet=ghost", "--color=moonlight", "--name=Wisp")
+    moods = [("idle", "floating"), ("happy", "happy"), ("wave", "waving"), ("think", "thinking"), ("sleep", "asleep")]
+    frames = [shot(*me, f"--mood={m}", wait=1.4) for m, _ in moods]
+    frames.append(shot(*me, "--mood=idle", "--drag=0,-2500", wait=0.85))
+    save(strip(frames, [c for _, c in moods] + ["dragged"]), "ghost")
+    looks = [("moonlight", ""), ("lavender", "bow"), ("seafoam", "glasses"), ("pumpkin", "top-hat")]
+    frames = [shot("--pet=ghost", "--name=Wisp", f"--color={c}", f"--accessory={a}" if a else "--mood=idle", "--mood=idle", wait=1.2) for c, a in looks]
+    save(strip(frames, [c.capitalize() for c, _ in looks]), "ghost-colours")
+
+
+def accessories() -> None:
+    wear = [("bow", "Bow"), ("leaf", "Leaf"), ("top-hat", "Top hat"), ("glasses", "Glasses")]
+    frames = [shot("--mood=idle", f"--accessory={a}", wait=1.0) for a, _ in wear]
+    frames.append(shot("--mood=idle", "--accessory=top-hat", "--squish", wait=0.62))
+    frames.append(shot("--mood=idle", "--accessory=leaf", "--drag=0,-2500", wait=0.85))
+    save(strip(frames, [c for _, c in wear] + ["squished", "dragged"], cols=6), "accessories")
 
 
 def colours() -> None:
     names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
     frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
     save(strip(frames, names), "colours")
+    custom = [("#ff5a36", "#ff5a36"), ("#36d6c3", "#36d6c3"), ("#b0b8c8", "#b0b8c8"), ("#3b3f8f", "#3b3f8f")]
+    frames = [shot("--mood=idle", f"--color={c}", wait=1.0) for c, _ in custom]
+    save(strip(frames, [c for _, c in custom]), "custom-colours")
+    img = shot("--mood=idle", "--color=#36d6c3", "--pick-color", wait=1.6)
+    save(on_desktop(img.crop(union_box([img]))), "color-picker")
 
 
 def rename() -> None:
@@ -188,7 +261,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, voice, perching, ghost, accessories, colours, rename, menu, wireframe, hitbox]}
 
 
 def main() -> None:
