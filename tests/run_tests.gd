@@ -22,6 +22,7 @@ func _init() -> void:
 	test_personality()
 	test_day_time()
 	test_chase()
+	test_attachment()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -258,6 +259,21 @@ func test_chase() -> void:
 	check(not Chase.tempting(200.0, 800.0, 900.0), "a pointer high up the screen isn't")
 	check(not Chase.tempting(200.0, -10.0, 900.0), "a pointer below the floor (on the panel) isn't")
 	check(Chase.SPEED > 70.0, "chasing is faster than walking")
+
+
+func test_attachment() -> void:
+	check(Attachment.kind("notes.md", "# Hi\nthere".to_utf8_buffer()) == "text", "markdown is text")
+	check(Attachment.kind("main.gd", "func f():\n\tpass ✓".to_utf8_buffer()) == "text", "code with unicode is text")
+	check(Attachment.kind("photo.JPG", PackedByteArray([255, 216, 255])) == "image", "jpg is an image")
+	check(Attachment.kind("paper", "%PDF-1.7".to_ascii_buffer()) == "pdf", "a PDF by its header")
+	check(Attachment.kind("a.bin", PackedByteArray([1, 0, 2])) == "other", "NUL bytes mean binary")
+	check(Attachment.kind("a.dat", PackedByteArray([0xff, 0xfe, 0xfd])) == "other", "invalid UTF-8 is binary")
+	var p := Attachment.prompt("n.txt", "hello", "Summarise it.")
+	check(p.begins_with("Here's a file called n.txt:\n```\nhello\n```\nSummarise it."), "file prompt fences the text")
+	var long := Attachment.prompt("big.txt", "x".repeat(10000), "Go.")
+	check(long.contains("first 6000 characters") and long.length() < 6200, "long files are cut, and it says so")
+	check(not Attachment.prompt("f", "a ``` b", "Go.").contains("a ``` b"), "fences inside the file can't break out")
+	check(Attachment.label("n.txt", "Summarise it.") == "File: n.txt · Summarise it.", "bubble label")
 
 
 func test_conversation() -> void:

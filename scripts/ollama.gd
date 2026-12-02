@@ -4,6 +4,8 @@ extends Node
 ## /api/chat token by token through `token`, then `finished` or `failed`.
 
 signal models_listed(tags: Array)
+## What a model can do (from /api/show): "completion", "vision", "tools"…
+signal capabilities_listed(model: String, capabilities: Array)
 signal token(text: String)
 signal finished
 signal failed(message: String)
@@ -17,6 +19,8 @@ var _pending_body := ""
 var _buffer := PackedByteArray()
 var _sent := false
 var _tags_request: HTTPRequest
+var _show_request: HTTPRequest
+var _show_model := ""
 
 
 func _init() -> void:
@@ -42,6 +46,26 @@ func list_models() -> void:
 		_tags_request.request_completed.connect(_on_tags)
 	_tags_request.cancel_request()
 	_tags_request.request(base_url() + "/api/tags")
+
+
+func show_capabilities(model: String) -> void:
+	if _show_request == null:
+		_show_request = HTTPRequest.new()
+		_show_request.timeout = 5.0
+		add_child(_show_request)
+		_show_request.request_completed.connect(_on_show)
+	_show_request.cancel_request()
+	_show_model = model
+	_show_request.request(base_url() + "/api/show", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"model": model}))
+
+
+func _on_show(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var caps: Array = []
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if parsed is Dictionary:
+			caps = parsed.get("capabilities", [])
+	capabilities_listed.emit(_show_model, caps)
 
 
 func _on_tags(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:

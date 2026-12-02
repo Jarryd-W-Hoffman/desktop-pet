@@ -7,7 +7,7 @@ extends Node2D
 ##   --mood=sleep|think|talk|wave|happy|walk|fall|held|listen  --pet-size=0..2  --text-size=0..2  --pet=slime  --squish (big squish 0.5 s in)  --drop[=px] (lift and drop 0.5 s in)
 ##   --drag=vx,vy  (grab it by the top and move it at that speed for 0.4 s, then hold still)
 ##   --menu[=Colour] (open the right-click menu, and a submenu)  --personality=calm  --press[=s] (press and hold it)
-##   --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
+##   --drop-file=path (pretend a file was dropped on it)  --hour=23 (pretend it's that hour)  --stroke=slow|fast (pet or tickle it)  --bounce (double-click jump)
 ##   --color=strawberry  --name=Bubbles (this run only)  --rename (open the rename box)
 ##   --wireframe (show how the pet is drawn)  --show-hitbox (show the window, click area and passthrough)
 
@@ -84,6 +84,7 @@ var _chase_time := 0.0 ## > 0 while chasing the pointer
 var _chase_cool := 10.0 ## seconds before it'll chase again
 var _last_mouse := Vector2i.ZERO
 var _mouse_speed := 0.0 ## px/s, smoothed
+var _model_caps: Array = [] ## what the current model can do ("vision", "tools"…)
 var fake_pointer = null ## tests: a screen position to use instead of the real pointer
 var _last_passthrough := PackedVector2Array()
 var _reply_open := false ## streaming a reply right now
@@ -105,6 +106,10 @@ func _ready() -> void:
 	ollama.token.connect(_on_token)
 	ollama.finished.connect(_on_finished)
 	ollama.failed.connect(_on_failed)
+	ollama.capabilities_listed.connect(func(m: String, caps: Array) -> void:
+		if m == model:
+			_model_caps = caps)
+	win.files_dropped.connect(_on_files_dropped)
 
 	_pet_kind = str(_args.get("pet", _load_setting("pet", PETS.keys()[0]))).capitalize()
 	_make_pet()
@@ -171,6 +176,8 @@ func _ready() -> void:
 			buddy.press(true)
 			await get_tree().create_timer(float(_args.press) if str(_args.press).is_valid_float() else 0.6).timeout
 			buddy.press(false))
+	if _args.has("drop-file"): # pretend a file was dragged onto it
+		get_tree().create_timer(0.6).timeout.connect(func() -> void: _on_files_dropped(PackedStringArray([str(_args["drop-file"])])))
 	if _args.has("bounce"):
 		get_tree().create_timer(0.5).timeout.connect(_on_double_click)
 	if _args.has("rename"):
@@ -513,6 +520,50 @@ func _end_chase() -> void:
 	_idle_time = 0.0
 
 
+## Files dragged onto the pet: it gulps the first one up and reads it.
+func _on_files_dropped(files: PackedStringArray) -> void:
+	if files.is_empty():
+		return
+	_wake()
+	if ollama.is_busy():
+		say("Hang on, I'm still answering!", 2.5)
+		return
+	var path := files[0]
+	var name := path.get_file()
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		say("I couldn't open %s." % name, 3.0)
+		return
+	var bytes := f.get_buffer(min(f.get_length(), 512 * 1024))
+	f.close()
+	var ask := "Summarise it in a few sentences."
+	var kind := Attachment.kind(path, bytes.slice(0, 4096))
+	var message := {}
+	match kind:
+		Attachment.TEXT:
+			message = {"role": "user", "content": Attachment.prompt(name, bytes.get_string_from_utf8(), ask)}
+		Attachment.PDF:
+			var out: Array = []
+			if OS.execute("pdftotext", ["-l", "20", path, "-"], out) != 0 or out.is_empty() or String(out[0]).strip_edges().is_empty():
+				say("I can't read %s. (PDFs need pdftotext.)" % name, 3.5)
+				return
+			message = {"role": "user", "content": Attachment.prompt(name, out[0], ask)}
+		Attachment.IMAGE:
+			if not _model_caps.has("vision"):
+				say("I can't see pictures with %s. A vision model like qwen2.5vl or llava can!" % (model if not model.is_empty() else "this model"), 4.5)
+				return
+			ask = "What's in this picture? Keep it short."
+			message = {"role": "user", "content": ask, "images": [Marshalls.raw_to_base64(bytes)]}
+		_:
+			say("I can't read %s, sorry. Text files, PDFs and pictures work." % name, 3.5)
+			return
+	buddy.squish(0.5) # gulp
+	buddy.flash(Pet.Mood.HAPPY, 1.0)
+	if not panel.visible:
+		open_chat()
+	_ask(Attachment.label(name, ask), message)
+
+
 func _on_double_click() -> void:
 	_wake()
 	buddy.bounce()
@@ -616,15 +667,20 @@ func say(text: String, seconds: float) -> void:
 # --- chat -------------------------------------------------------------------
 
 func _send(text: String) -> void:
+	_ask(text, {"role": "user", "content": text})
+
+
+## Shows `shown` in the bubble and sends `message` (which may carry a file or images).
+func _ask(shown: String, message: Dictionary) -> void:
 	_wake()
 	if ollama.is_busy():
 		return
-	panel.add_user(text)
+	panel.add_user(shown)
 	if model.is_empty():
 		panel.show_error("No model yet. Pull one with `ollama pull qwen2.5:3b`, then right-click me.")
 		ollama.list_models()
 		return
-	history.append({"role": "user", "content": text})
+	history.append(message)
 	history.append({"role": "assistant", "content": ""})
 	_reply_open = true
 	panel.start_reply()
@@ -672,6 +728,8 @@ func _hour() -> int:
 func _on_models(tags: Array) -> void:
 	models = Models.chat_models(tags)
 	model = Models.pick(tags, model)
+	if not model.is_empty():
+		ollama.show_capabilities(model)
 	panel.set_model(model)
 	_rebuild_menu()
 
@@ -877,6 +935,8 @@ func _on_menu(id: int) -> void:
 		_:
 			if id >= 0 and id < models.size():
 				model = models[id].name
+				_model_caps = []
+				ollama.show_capabilities(model)
 				_save_setting("model", model)
 				panel.set_model(model)
 				say("Switched to %s." % model, 2.5)
