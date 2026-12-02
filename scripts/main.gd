@@ -25,6 +25,7 @@ const MENU_TEXT := 2100 ## + size index
 const MENU_KIND := 2200 ## + index into PETS
 const MENU_COLOR := 2300 ## + index into buddy.colors()
 const MENU_RENAME := 1002
+const MENU_AUTOSTART := 1003
 ## Menu name -> pet script. The first is the default.
 ## Add a pet: subclass Pet (see scripts/pet.gd) and list it here.
 const PETS := {"Slime": "res://scripts/slime.gd"}
@@ -661,6 +662,8 @@ func _rebuild_menu() -> void:
 		menu.add_radio_check_item(SIZE_NAMES[i], MENU_TEXT + i)
 		menu.set_item_checked(menu.get_item_index(MENU_TEXT + i), i == _text_size)
 	menu.add_separator()
+	menu.add_check_item("Start on login", MENU_AUTOSTART)
+	menu.set_item_checked(menu.get_item_index(MENU_AUTOSTART), FileAccess.file_exists(_autostart_path()))
 	menu.add_item("Clear chat", MENU_CLEAR)
 	menu.add_item("Quit Desktop Pet", MENU_QUIT)
 
@@ -685,6 +688,8 @@ func _on_menu(id: int) -> void:
 			get_tree().quit()
 		MENU_RENAME:
 			open_rename()
+		MENU_AUTOSTART:
+			_set_autostart(not FileAccess.file_exists(_autostart_path()))
 		MENU_CLEAR:
 			ollama.cancel()
 			_reply_open = false
@@ -737,6 +742,29 @@ func _migrate_settings() -> void:
 	for key in old.get_section_keys(OLD_SETTINGS[2]):
 		cfg.set_value(SETTINGS_SECTION, key, old.get_value(OLD_SETTINGS[2], key))
 	cfg.save(SETTINGS_PATH)
+
+
+func _autostart_path() -> String:
+	return Autostart.path(OS.get_environment("XDG_CONFIG_HOME"), OS.get_environment("HOME"))
+
+
+## Adds or removes the login entry. It starts the app the way it's running now: the same
+## Godot binary, project folder and OLLAMA_HOST.
+func _set_autostart(on: bool) -> void:
+	var path := _autostart_path()
+	if not on:
+		DirAccess.remove_absolute(path)
+		say("I won't start when you log in.", 2.5)
+		return
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var project := "" if OS.has_feature("template") else ProjectSettings.globalize_path("res://").trim_suffix("/")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		say("Couldn't write %s." % path, 4.0)
+		return
+	f.store_string(Autostart.entry(OS.get_executable_path(), project, OS.get_environment("OLLAMA_HOST")))
+	f.close()
+	say("I'll start when you log in!", 2.5)
 
 
 func _load_setting(key: String, fallback: Variant) -> Variant:

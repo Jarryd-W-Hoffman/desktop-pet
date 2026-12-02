@@ -17,6 +17,7 @@ func _init() -> void:
 	test_pets()
 	test_customise()
 	test_pet_name()
+	test_autostart()
 	test_ndjson()
 	test_models()
 	test_conversation()
@@ -178,6 +179,17 @@ func test_pet_name() -> void:
 	check(PetName.clean("   ") == "", "blank name means the default")
 	check(PetName.clean("x".repeat(40)).length() == PetName.MAX_LENGTH, "long names cut short")
 	check(PetName.clean("Mochi Mochi Mochi Mochi Mochi") == "Mochi Mochi Mochi Mochi", "no trailing space after cutting")
+
+
+func test_autostart() -> void:
+	check(Autostart.path("", "/home/u") == "/home/u/.config/autostart/desktop-pet.desktop", "autostart in ~/.config")
+	check(Autostart.path("/x/cfg", "/home/u") == "/x/cfg/autostart/desktop-pet.desktop", "autostart honours XDG_CONFIG_HOME")
+	var e := Autostart.entry("/opt/godot", "/home/u/My Pets/perch", "127.0.0.1:11436")
+	check(e.begins_with("[Desktop Entry]\n") and e.contains("\nType=Application\n"), "desktop entry header")
+	check(e.contains('\nExec=env OLLAMA_HOST=127.0.0.1:11436 /opt/godot --path "/home/u/My Pets/perch"\n'), "exec keeps OLLAMA_HOST and quotes paths with spaces")
+	check(Autostart.entry("/opt/pet", "", "").contains("\nExec=/opt/pet\n"), "exported build runs on its own")
+	check(Autostart.quote('a"b$c') == '"a\\"b\\$c"', "quotes and escapes")
+	check(Autostart.quote("100%") == "100%%", "percent doubled")
 
 
 func test_conversation() -> void:
