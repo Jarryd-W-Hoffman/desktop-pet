@@ -124,4 +124,4 @@ Right-click ▸ **Reminders ▸** lists what's coming up (*"Stretch your legs, i
 
 ## See also
 
-- [Chatting](05-chatting.md) · [Voice](12-voice.md) · [Settings](06-settings.md)
+- [Chatting](05-chatting.md) · [Voice](12-voice.md) · [Remembering you](13-remembering.md) · [Settings](06-settings.md)

@@ -40,15 +40,16 @@ Logic that doesn't need a window lives in small static classes in `scripts/core/
 
 | File | Lines | What's in it |
 | --- | --- | --- |
-| [`scripts/main.gd`](../../scripts/main.gd) | ~1,750 | the window, walking, dragging, falling, perching, sleeping, petting, chasing, the menu, the chat flow, tool calls, reminders, voice wiring, debug flags |
-| [`scripts/slime.gd`](../../scripts/slime.gd) | ~540 | Mochi: outline, poses, jelly, shading, face, accessories |
-| [`scripts/pet.gd`](../../scripts/pet.gd) | ~320 | what every pet shares: moods, springs, jumps, hearts, z's, shadow |
-| [`scripts/chat_panel.gd`](../../scripts/chat_panel.gd) | ~280 | the speech bubble and mic button |
-| [`scripts/ollama.gd`](../../scripts/ollama.gd) | ~170 | the streaming client, tool calls, model capabilities |
-| [`scripts/voice.gd`](../../scripts/voice.gd) | ~150 | recording, transcribing on a thread, speaking |
+| [`scripts/main.gd`](../../scripts/main.gd) | ~1,960 | the window, walking, dragging, falling, perching, sleeping, petting, chasing, the menu, the chat flow, tool calls, reminders, memories, reacting to the computer, voice wiring, debug flags |
+| [`scripts/slime.gd`](../../scripts/slime.gd) | ~580 | Mochi: outline, poses, jelly, shading, face, accessories |
+| [`scripts/pet.gd`](../../scripts/pet.gd) | ~340 | what every pet shares: moods, springs, jumps, hearts, z's, sweat, shadow |
+| [`scripts/chat_panel.gd`](../../scripts/chat_panel.gd) | ~290 | the speech bubble and mic button |
+| [`scripts/ollama.gd`](../../scripts/ollama.gd) | ~190 | the streaming client, tool calls, model capabilities, fact extraction |
+| [`scripts/voice.gd`](../../scripts/voice.gd) | ~190 | recording, transcribing on a thread, speaking sentence by sentence |
 | [`scripts/ghost.gd`](../../scripts/ghost.gd) | ~110 | Wisp, built on Mochi's body |
 | [`scripts/window_spy.gd`](../../scripts/window_spy.gd) | ~80 | asks X11 about other windows, on a thread |
-| [`scripts/core/`](../../scripts/core) | ~930 | 18 small classes of pure logic: chat, reminders, speech, time of day, colours, screens, X11 parsing… |
+| [`scripts/system_watch.gd`](../../scripts/system_watch.gd) | ~80 | music, battery and CPU load, on a thread |
+| [`scripts/core/`](../../scripts/core) | ~1,310 | 21 small classes of pure logic: chat, reminders, memories, speech, sentence splitting, the computer's state, time of day, colours, screens, X11 parsing… |
 
 ## Tests
 
@@ -57,7 +58,7 @@ godot --headless --path . -s tests/run_tests.gd
 ```
 
 ```text
-661 checks, 0 failed
+740 checks, 0 failed
 ALL TESTS PASSED
 ```
 
@@ -120,6 +121,8 @@ godot --path . -- --mood=fall --pet-size=2
 | `--remind="text" --remind-in=<s>` | a reminder `s` seconds from now |
 | `--drop-file=<path>` · `--clipboard="text"` | as if that file were dropped on it · that text copied |
 | `--perch=x,y,w,h` · `--perch=demo` | pretends a window is there and hops onto it (`demo` draws one beside it) |
+| `--fake-system=music,low,busy` | pretends music's playing, the battery's at 15%, the computer's busy (any of them) |
+| `--memories="a\|b"` | pretends it remembers these (nothing is saved) |
 | `--wireframe` | draws the outline points and shading triangles |
 | `--show-hitbox` | draws the window edge, the click box, the passthrough shape and the feet |
 | `--menu[=<Title>]` | opens the right-click menu, and that submenu |

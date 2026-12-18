@@ -30,6 +30,9 @@ func _init() -> void:
 	test_screens()
 	test_xwin()
 	test_speech()
+	test_sentence_stream()
+	test_system_state()
+	test_memories()
 	test_wearing()
 	test_ndjson()
 	test_models()
@@ -443,6 +446,121 @@ func test_wearing() -> void:
 	check(Conversation.wearing("Leaf").contains("sprout"), "the sprout grows, it isn't worn")
 
 
+## Feeds `text` to a SentenceStream in `step`-character pieces; returns every sentence said.
+func _stream(text: String, step: int) -> PackedStringArray:
+	var st := SentenceStream.new()
+	var out := PackedStringArray()
+	var i := 0
+	while i < text.length():
+		out.append_array(st.feed(text.substr(i, step)))
+		i += step
+	out.append_array(st.flush())
+	return out
+
+
+func test_sentence_stream() -> void:
+	var st := SentenceStream.new()
+	check(st.feed("Sure! I can ").size() == 1 and st.feed("help with that").is_empty(), "speaks at the first full stop, waits for the next")
+	check(st.flush() == PackedStringArray(["I can help with that"]), "the end of the reply flushes what's left")
+	for step in [1, 3, 7, 1000]:
+		var said := _stream("Pi is 3.14 or so. Neat, right? Here:\n```py\nprint(3.14)\n```\nThat's it!", step)
+		check(said == PackedStringArray(["Pi is 3.14 or so.", "Neat, right?", "Here:", SentenceStream.CODE_NOTE, "That's it!"]), "sentences and code, %d characters at a time (%s)" % [step, said])
+	check(_stream("Use `ls -la` to see **all** files 🙂. Done.", 2) == PackedStringArray(["Use ls -la to see all files.", "Done."]), "markup and emoji go")
+	check(_stream("- one\n- two\n", 4) == PackedStringArray(["one", "two"]), "list items are sentences")
+	check(_stream("```\nunclosed code", 3) == PackedStringArray([SentenceStream.CODE_NOTE]), "an unclosed code block isn't read")
+	check(_stream("...\n🙂\n", 2).is_empty(), "nothing sayable, nothing said")
+	var long := _stream("This sentence is about forty characters. ".repeat(40), 9)
+	var chars := 0
+	for x in long:
+		chars += x.length()
+	check(long[-1] == SentenceStream.REST_NOTE and chars < Speech.MAX_SPOKEN + 60, "long replies stop with a note (%d characters)" % chars)
+
+
+func test_system_state() -> void:
+	var names := SystemState.mpris_names("(['org.freedesktop.DBus', ':1.4', 'org.mpris.MediaPlayer2.spotify', 'org.mpris.MediaPlayer2.firefox.instance_1_42'],)")
+	check(names == PackedStringArray(["org.mpris.MediaPlayer2.spotify", "org.mpris.MediaPlayer2.firefox.instance_1_42"]), "finds MPRIS players")
+	check(SystemState.playback("(<'Playing'>,)") == "Playing" and SystemState.playback("") == "", "playback status")
+	var meta := "(<{'mpris:trackid': <'/x'>, 'xesam:artist': <['Daft Punk', 'Other']>, 'xesam:title': <\"Harder, Better, Don't Stop\">}>,)"
+	check(SystemState.track(meta) == "Daft Punk – Harder, Better, Don't Stop", "track with artist, double-quoted title (%s)" % SystemState.track(meta))
+	check(SystemState.track("(<{'xesam:title': <'Just a title'>}>,)") == "Just a title", "title only")
+	check(SystemState.track("(<{}>,)") == "", "no metadata")
+	var bat := SystemState.battery([
+		{"name": "ADP1", "type": "Mains", "scope": "", "capacity": "", "status": ""},
+		{"name": "hid-mouse", "type": "Battery", "scope": "Device", "capacity": "0", "status": "Unknown"},
+		{"name": "BAT0", "type": "Battery", "scope": "", "capacity": "91", "status": "Charging"}])
+	check(bat == {"percent": 91, "charging": true}, "the laptop battery, not the mouse (%s)" % bat)
+	check(SystemState.battery([{"type": "Battery", "capacity": "15", "status": "Discharging"}]).charging == false, "discharging")
+	check(SystemState.battery([]).is_empty(), "desktop: no battery")
+	check(is_equal_approx(SystemState.load_per_core("4.00 1.38 1.22 1/2147 39", 8), 0.5), "load per core")
+	check(SystemState.load_per_core("", 8) == 0.0, "no loadavg")
+	check(SystemState.busy(false, 0.95) and not SystemState.busy(false, 0.8) and SystemState.busy(true, 0.8) and not SystemState.busy(true, 0.5), "busy has a gap so it doesn't flicker")
+	var base := SystemState.empty()
+	base.battery = 80
+	var a := base.duplicate()
+	a.music = true
+	a.track = "A"
+	check(SystemState.events(base, a) == PackedStringArray(["music_on"]), "music starts")
+	var b := a.duplicate()
+	b.track = "B"
+	check(SystemState.events(a, b) == PackedStringArray(["track_changed"]), "next track")
+	check(SystemState.events(b, base) == PackedStringArray(["music_off"]), "music stops")
+	var low := base.duplicate()
+	low.battery = 19
+	check(SystemState.events(base, low) == PackedStringArray(["battery_low"]), "battery low once")
+	var lower := low.duplicate()
+	lower.battery = 17
+	check(SystemState.events(low, lower).is_empty(), "not again as it keeps falling")
+	var crit := low.duplicate()
+	crit.battery = 9
+	check(SystemState.events(lower, crit) == PackedStringArray(["battery_critical"]), "critical")
+	var plugged := crit.duplicate()
+	plugged.charging = true
+	check(SystemState.events(crit, plugged) == PackedStringArray(["plugged_in"]), "plugged in")
+	check(SystemState.events(SystemState.empty(), low) == PackedStringArray(["battery_low"]), "already low at start: says so once")
+	check(SystemState.tired(low) and not SystemState.tired(plugged) and not SystemState.tired(SystemState.empty()), "tired on low battery only")
+	var busy := base.duplicate()
+	busy.busy = true
+	check(SystemState.events(base, busy) == PackedStringArray(["busy_on"]) and SystemState.events(busy, base) == PackedStringArray(["busy_off"]), "busy on and off")
+	check(SystemState.describe(SystemState.empty()) == "", "nothing to describe")
+	check(SystemState.describe(a) == "On the user's computer right now: music is playing (A), the battery is at 80% and draining.", "describe (%s)" % SystemState.describe(a))
+
+
+func test_memories() -> void:
+	var r := Memories.add([], "  Their name is Sam. ", 100)
+	check(r[1] == "saved" and r[0] == [{"text": "Their name is Sam", "at": 100}], "saves, trimmed")
+	check(Memories.add(r[0], "their name is sam", 200)[1] == "already known", "no duplicates")
+	check(Memories.add(r[0], "   ", 200)[1] == "empty" and Memories.add(r[0], "x".repeat(201), 200)[1] == "too long", "empty and too long")
+	var many: Array = []
+	for i in Memories.MAX + 3:
+		many = Memories.add(many, "fact %d" % i, i)[0]
+	check(many.size() == Memories.MAX and many[0].text == "fact 3", "oldest go past the limit")
+	var list: Array = Memories.add(Memories.add(r[0], "They're learning Spanish", 1)[0], "They love Spanish food", 2)[0]
+	var f := Memories.forget(list, "spanish.")
+	check(f[0].size() == 2 and f[1].size() == 1, "forget removes every match")
+	check(Memories.forget(list, " ")[0].is_empty(), "forget with no words forgets nothing")
+	var loose := Memories.forget(Memories.add([], "They are learning to play the cello", 0)[0], "playing the cello")
+	check(loose[0].size() == 1, "forget matches loosely when there's no exact match")
+	check(Memories.forget(list, "the user")[0].is_empty(), "small words alone match nothing")
+	check(Memories.forget(list, "piano")[0].is_empty(), "unrelated words match nothing")
+	check(Memories.describe([]) == "", "nothing remembered, no prompt")
+	check(Memories.describe(r[0]).ends_with("\n- Their name is Sam"), "prompt lists them")
+	check(Memories.parse(JSON.stringify(list)) == list and Memories.parse("{oops").is_empty() and Memories.parse("[1, {\"text\": 2}]").is_empty(), "parse round trip, tolerates junk")
+	check(Memories.facts_from({"facts": ["a", " ", "b "]}) == PackedStringArray(["a", "b"]), "facts from a list")
+	check(Memories.facts_from({"facts": "[\"a\", \"b\"]"}) == PackedStringArray(["a", "b"]) and Memories.facts_from({"fact": "a"}) == PackedStringArray(["a"]) and Memories.facts_from({}).is_empty(), "facts sent as a string, or as fact")
+	check(Memories.mentions_self("Hi! My name's Sam") and Memories.mentions_self("i'm learning the cello") and Memories.mentions_self("I love jazz"), "notices things said about yourself")
+	check(not Memories.mentions_self("What's a good snack?") and not Memories.mentions_self("Mystery novels are fun") and not Memories.mentions_self("Write a haiku about Myanmar"), "and not other messages")
+	var msg := "Hi! My name's Sam, and my cat Biscuit hates mornings."
+	var got := Memories.extracted_facts({"facts": ["The user's name is Sam.", "The user has a cat named Biscuit", "The user's name is Priya", "Priya has a cat", "The user is tired today", "The user is in the process of cooking pasta", "The user may like cats", "The user enjoys music", ""]}, msg)
+	check(got == PackedStringArray(["The user's name is Sam", "The user has a cat named Biscuit"]), "only facts grounded in the message (%s)" % got)
+	check(Memories.extracted_facts(null, msg).is_empty() and Memories.extracted_facts([1], msg).is_empty(), "junk answers give nothing")
+	var em := Memories.extract_messages("hello")
+	check(em[0].role == "system" and em[-1] == {"role": "user", "content": "hello"} and em.size() == 2 + Memories.EXTRACT_EXAMPLES.size() * 2, "extraction messages: rules, examples, then the message")
+	var said := ["The user's name is Sam", "The user is learning chess", "The user has a cat", "The user lives in Leeds", "The user hates mornings", "The user studies law", "The user watches anime", "Sam plays golf"].map(Memories.shown)
+	check(said == ["Your name is Sam", "You're learning chess", "You have a cat", "You live in Leeds", "You hate mornings", "You study law", "You watch anime", "Sam plays golf"], "memories said to you (%s)" % [said])
+	var names := Memories.tools().map(func(t: Dictionary) -> String: return t.function.name)
+	check(names == ["remember", "forget"], "tools")
+
+
 func test_speech() -> void:
 	check(Speech.voice_dir("", "/home/a") == "/home/a/.local/share/desktop-pet/voice", "voice folder")
 	check(Speech.voice_dir("/x", "/home/a") == "/x/desktop-pet/voice", "voice folder honours XDG_DATA_HOME")
@@ -479,7 +597,7 @@ func test_speech() -> void:
 	var arec := Speech.record_command("/usr/bin/arecord", "/t/a.wav")
 	check("S16_LE" in arec[1] and "-d" in arec[1], "arecord, with a time limit")
 	check(Speech.whisper_args("/m.bin", "/a.wav", 40).has("8") and Speech.whisper_args("/m.bin", "/a.wav", 0).has("1"), "whisper threads clamped")
-	var say := Speech.piper_command("/p", "/m.onnx", "/usr/bin/pw-play", "it's $(rm -rf ~) \"quoted\"", "/t/s.wav")
+	var say := Speech.synth_command("/p", "/m.onnx", "it's $(rm -rf ~) \"quoted\"", "/t/s.wav")
 	check(say[0] == "sh" and not String(say[1][1]).contains("rm -rf") and say[1][3] == "it's $(rm -rf ~) \"quoted\"", "text goes in as an argument, never into the script")
 
 	check(Speech.clean_transcript(" [BLANK_AUDIO] ") == "", "silence")

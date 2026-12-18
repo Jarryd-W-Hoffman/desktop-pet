@@ -30,8 +30,10 @@ Items with ▸ open a submenu. The menu opens up and to the left of the pointer 
 | **Rename Mochi…** | opens a box above it to type a new name |
 | **Help with copied text** | asks about whatever's on the clipboard ([Helping out](11-helping-out.md#help-with-copied-text)) |
 | **Reminders ▸** | what's coming up (click to cancel), and **Focus for 25 minutes** ([Helping out](11-helping-out.md#reminders-and-timers)) |
+| **Memories ▸** | what Mochi remembers about you (click to forget), **Forget everything**, and **Pick up things I mention** ([Remembering you](13-remembering.md)) |
 | **Voice ▸** | talking, reading replies aloud, and what speech tools were found ([Voice](12-voice.md)) |
 | **Pet size ▸** · **Text size ▸** | **Small**, **Medium** or **Large** |
+| **React to my computer** | dancing to music, tiredness on low battery, sweating when it's busy ([Playing](10-playing.md#reacting-to-your-computer)) |
 | **Sit on windows** | whether it climbs onto your windows ([Playing](10-playing.md#sitting-on-windows)) |
 | **Start on login** | starts Desktop Pet when you log in (see [Start on login](#start-on-login)) |
 | **New chat** · **Recent chats ▸** · **Forget this chat** | [saved chats](11-helping-out.md#saved-chats) |
@@ -195,11 +197,13 @@ slime_personality="Calm"
 slime_accessory="Top hat"
 ghost_color="Lavender"       ; each kind of pet has its own
 sit_on_windows=true
+react_to_computer=true
+learn_about_me=true          ; Memories ▸ Pick up things I mention
 speak_replies=false
 greeted="2026-12-02"         ; the last day it said good morning
 ```
 
-Chats and reminders are kept next to it, in `chats.json` and `reminders.json`.
+Chats, reminders and memories are kept next to it, in `chats.json`, `reminders.json` and `memories.json`.
 
 Each choice is written as you make it. Delete the file to go back to the defaults (Medium sizes, the smallest model).
 

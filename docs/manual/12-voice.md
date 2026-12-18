@@ -14,8 +14,8 @@ flowchart LR
     Whisper -- "clean up" --> Send["sent like typed text"]
     Send --> Model["the model"]
     Model --> Reply["the reply"]
-    Reply -- "Read replies aloud" --> Clean["no code, links,<br/>markdown or emoji"]
-    Clean --> Piper["Piper → pw-play<br/>or spd-say"]
+    Reply -- "Read replies aloud,<br/>sentence by sentence" --> Clean["no code, links,<br/>markdown or emoji"]
+    Clean --> Piper["Piper → WAV → pw-play<br/>(the next sentence is made<br/>while this one plays)"]
 ```
 
 ## Setting it up
@@ -67,7 +67,7 @@ The recording is kept in Desktop Pet's user folder as `heard.wav` until the next
 
 ## Hearing Mochi
 
-Tick Right-click ▸ **Voice ▸ Read replies aloud**. Each answer is spoken when it's finished, while the chat is open.
+Tick Right-click ▸ **Voice ▸ Read replies aloud**. Mochi starts talking as soon as the first sentence of an answer is in, while the rest is still being written, so on a slow computer you hear it straight away instead of after the whole reply.
 
 Not everything in an answer is worth hearing:
 
@@ -82,11 +82,27 @@ over 700 characters -> stop at the last full sentence: "… The rest is in the c
 
 Sending a new message, starting to talk, or closing the chat stops it mid-sentence.
 
+### Sentence by sentence
+
+As the answer streams in, a small splitter watches for the end of each sentence:
+
+```text
+for each piece of the answer:
+  add it to the buffer
+  a sentence ends at . ! ? … or a line break, once a space follows   ("3.14" isn't an end)
+  a ``` starts a code block: say "There's some code in the chat." once, skip to the closing ```
+  each finished sentence: clean it up (as above) and add it to the queue
+when the answer's done: whatever's left is the last sentence
+```
+
+Piper takes a moment to start, so the queue is a little pipeline: while one sentence plays, Piper is already turning the next into a WAV. Measured with a slowly streaming answer, the first sentence started playing 0.45 s after it was complete, and the next ones followed without gaps.
+
 With Piper, the text is passed to a small shell pipeline as an argument, never pasted into the command, so nothing in a reply can run as a command:
 
 ```text
-sh -c 'printf "%s" "$1" | "$2" --model "$3" --output_file "$4" && exec "$5" "$4"' \
-      sh  <text> <piper> <voice.onnx> said.wav <pw-play>
+sh -c 'printf "%s" "$1" | "$2" --model "$3" --output_file "$4"' \
+      sh  <sentence> <piper> <voice.onnx> said-1.wav
+then: pw-play said-1.wav
 ```
 
 ## The Voice menu
@@ -109,4 +125,4 @@ sh -c 'printf "%s" "$1" | "$2" --model "$3" --output_file "$4" && exec "$5" "$4"
 
 ## See also
 
-- [Chatting](05-chatting.md) · [Helping out](11-helping-out.md) · [Settings](06-settings.md)
+- [Chatting](05-chatting.md) · [Helping out](11-helping-out.md) · [Remembering you](13-remembering.md) · [Settings](06-settings.md)

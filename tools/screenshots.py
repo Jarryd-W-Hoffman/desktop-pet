@@ -164,6 +164,12 @@ def menu() -> None:
     save(on_desktop(img.crop(union_box([img]))), "menu")
 
 
+def memories() -> None:
+    facts = "The user's name is Sam|The user is learning to play the cello|The user has a cat named Biscuit|The user lives in Brisbane"
+    img = shot("--mood=idle", "--menu=Memories", f"--memories={facts}", wait=1.8)
+    save(on_desktop(img.crop(union_box([img]))), "memories")
+
+
 def petting() -> None:
     frames = [shot("--mood=idle", wait=1.0), shot("--mood=idle", "--stroke=slow", wait=2.4),
               shot("--mood=idle", "--stroke=fast", wait=2.4)]
@@ -231,6 +237,12 @@ def accessories() -> None:
     save(strip(frames, [c for _, c in wear] + ["squished", "dragged"], cols=6), "accessories")
 
 
+def reacting() -> None:
+    cases = [("music", "music playing"), ("low", "low battery"), ("busy", "CPU busy")]
+    frames = [shot("--mood=idle", f"--fake-system={f}", wait=1.6) for f, _ in cases]
+    save(strip(frames, [c for _, c in cases], cols=3), "reacting")
+
+
 def colours() -> None:
     names = ["Mint", "Strawberry", "Blueberry", "Lemon", "Peach", "Grape"]
     frames = [shot("--mood=idle", f"--color={n.lower()}", wait=1.0) for n in names]
@@ -261,7 +273,7 @@ def hitbox() -> None:
     save(out, "hitbox")
 
 
-SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, voice, perching, ghost, accessories, colours, rename, menu, wireframe, hitbox]}
+SHOTS = {f.__name__: f for f in [hero, basics, moods, drop, squish, press, drag, sizes, petting, daytime, reading, reminder, voice, perching, reacting, ghost, accessories, colours, rename, menu, memories, wireframe, hitbox]}
 
 
 def main() -> None:
